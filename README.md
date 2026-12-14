@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" alt="Timetable Studio logo" width="96">
+
 # HSRW Timetable Studio
 
 HSRW Timetable Studio is a small web app that turns a lecture timetable into a personal semester plan. It lets students and professors upload a timetable PDF, choose the courses they attend or teach, print a clean timetable, and download a calendar file that works with Google Calendar, Apple Calendar, and iPhone Calendar.
@@ -109,6 +111,8 @@ studyplan/
 ├── pdf-layout.js               # Column-based reader for HSRW timetable PDFs
 ├── app.js                      # Text parsing, rendering, and calendar generation
 ├── assets/
+│   ├── logo.svg                # App logo and browser tab icon
+│   ├── apple-touch-icon.png    # iPhone home screen icon
 │   ├── pdf.min.js              # Local PDF.js bundle
 │   ├── pdf.worker.min.js       # PDF.js worker
 │   └── semester-plan-example.png

@@ -267,6 +267,9 @@ textarea {
 }
 
 .brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   font-weight: 600;
 }
 

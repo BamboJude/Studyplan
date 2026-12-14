@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Timetable Studio">
+  <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#2b95ff"/><stop offset="1" stop-color="#0060d0"/></linearGradient></defs>
+  <rect width="512" height="512" rx="116" fill="url(#sky)"/>
+  <g fill="#fff">
+    <rect x="92" y="100" width="328" height="96" rx="28"/>
+    <rect x="92" y="216" width="92" height="84" rx="26" fill-opacity=".28"/>
+    <rect x="328" y="216" width="92" height="124" rx="26" fill-opacity=".28"/>
+    <rect x="204" y="216" width="104" height="112" rx="28" fill="#ffd23f"/>
+    <rect x="204" y="348" width="104" height="68" rx="28"/>
+  </g>
+</svg>
