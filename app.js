@@ -4,6 +4,7 @@ const dayLabels = {
   WE: "Wednesday",
   TH: "Thursday",
   FR: "Friday",
+  SA: "Saturday",
 };
 
 const dayNameToCode = {
@@ -12,11 +13,14 @@ const dayNameToCode = {
   Mittwoch: "WE",
   Donnerstag: "TH",
   Freitag: "FR",
+  Samstag: "SA",
+  Sonnabend: "SA",
   Monday: "MO",
   Tuesday: "TU",
   Wednesday: "WE",
   Thursday: "TH",
   Friday: "FR",
+  Saturday: "SA",
 };
 
 let semesterPlanText = "";
@@ -24,6 +28,11 @@ let currentSearch = "";
 let activeTourIndex = 0;
 
 let courses = [];
+let role = "student";
+let semester = getSemester(semesterIdForDate(toLocalIsoDate(new Date())));
+let activeView = "week";
+let activeWeek = "";
+let statusMessage = "";
 
 const sampleTimetableText = `Information Engineering and Computer Sciences Sample
 
@@ -78,42 +87,36 @@ PC-Pool 1
 const tourSteps = [
   {
     target: () => el.uploadZone,
-    title: "Upload the lecture timetable",
-    body: "Click here and choose the official lecture timetable PDF. This is the important file because it contains the course times, rooms, and professors.",
+    title: "Add the lecture timetable",
+    body: "Choose the official timetable PDF from your faculty. The app reads the courses, times, rooms and professors from it.",
   },
   {
-    target: () => el.rawText,
-    title: "PDF text appears here",
-    body: "After upload, extracted text appears here. If a PDF is difficult to read, paste copied timetable text here and click Read Timetable Text.",
+    target: () => el.semesterCard,
+    title: "Check the semester",
+    body: "Every class stops at the end of the semester. HSRW lecture dates and breaks are already filled in.",
   },
   {
     target: () => el.courseList,
-    title: "Select your courses",
-    body: "The app turns the timetable into course cards. Tick only the courses you want. Clashes are allowed because the final choice is yours.",
+    title: "Pick your courses",
+    body: "Tick the courses you need. Professors can enter their surname above to select all their teaching at once.",
   },
   {
-    target: () => el.printButton,
-    title: "Print or save your PDF",
-    body: "When your courses are selected, click Print / Save PDF. The print view is formatted as a clean landscape timetable.",
+    target: () => el.weekView,
+    title: "Look through the weeks",
+    body: "Move from week to week to see block courses, breaks and late starts on their real dates.",
   },
   {
     target: () => el.icsButton,
-    title: "Download your calendar",
-    body: "Click Download Calendar to get an .ics file. You can import it into Google Calendar, Apple Calendar, or iPhone Calendar.",
-  },
-  {
-    target: () => el.semesterPlanZone,
-    title: "Optional semester plan",
-    body: "You can add a semester plan too. It is only used to suggest likely subjects; calendar times still come from the lecture timetable.",
+    title: "Add it to your calendar",
+    body: "Download the calendar file and open it in Apple Calendar, Google Calendar or Outlook.",
   },
 ];
 
 const el = {
-  sourceFile: document.querySelector("#sourceFile"),
   uploadZone: document.querySelector("label[for='sourceFile']"),
+  sourceFile: document.querySelector("#sourceFile"),
   fileStatus: document.querySelector("#fileStatus"),
   semesterPlanFile: document.querySelector("#semesterPlanFile"),
-  semesterPlanZone: document.querySelector("label[for='semesterPlanFile']"),
   semesterPlanStatus: document.querySelector("#semesterPlanStatus"),
   rawText: document.querySelector("#rawText"),
   parseTextButton: document.querySelector("#parseTextButton"),
@@ -121,24 +124,50 @@ const el = {
   importSummary: document.querySelector("#importSummary"),
   studentName: document.querySelector("#studentName"),
   programmeName: document.querySelector("#programmeName"),
+  programmeLabel: document.querySelector("#programmeLabel"),
   semesterStart: document.querySelector("#semesterStart"),
   semesterEnd: document.querySelector("#semesterEnd"),
+  semesterCard: document.querySelector("#semesterCard"),
+  semesterSelect: document.querySelector("#semesterSelect"),
+  semesterProgress: document.querySelector("#semesterProgress"),
+  semesterSpan: document.querySelector("#semesterSpan"),
+  periodControl: document.querySelector("#periodControl"),
+  periodNote: document.querySelector("#periodNote"),
+  keyDates: document.querySelector("#keyDates"),
+  datesSource: document.querySelector("#datesSource"),
+  datesChecked: document.querySelector("#datesChecked"),
+  introText: document.querySelector("#introText"),
+  professorTools: document.querySelector("#professorTools"),
+  professorName: document.querySelector("#professorName"),
+  professorList: document.querySelector("#professorList"),
+  findTeachingButton: document.querySelector("#findTeachingButton"),
+  planDetails: document.querySelector("#planDetails"),
+  manualForm: document.querySelector("#manualForm"),
   manualTitle: document.querySelector("#manualTitle"),
   manualProfessor: document.querySelector("#manualProfessor"),
   manualRoom: document.querySelector("#manualRoom"),
   manualDay: document.querySelector("#manualDay"),
   manualStart: document.querySelector("#manualStart"),
   manualEnd: document.querySelector("#manualEnd"),
-  addManualButton: document.querySelector("#addManualButton"),
   courseList: document.querySelector("#courseList"),
   conflictPanel: document.querySelector("#conflictPanel"),
   courseSearch: document.querySelector("#courseSearch"),
+  groupFilter: document.querySelector("#groupFilter"),
   courseStats: document.querySelector("#courseStats"),
+  weekView: document.querySelector("#weekView"),
+  weekTitle: document.querySelector("#weekTitle"),
+  weekSubtitle: document.querySelector("#weekSubtitle"),
+  weekGrid: document.querySelector("#weekGrid"),
+  previousWeek: document.querySelector("#previousWeek"),
+  nextWeek: document.querySelector("#nextWeek"),
+  printArea: document.querySelector("#printArea"),
   printTitle: document.querySelector("#printTitle"),
   printSubtitle: document.querySelector("#printSubtitle"),
   printDates: document.querySelector("#printDates"),
   calendarGrid: document.querySelector("#calendarGrid"),
   agendaList: document.querySelector("#agendaList"),
+  actionBar: document.querySelector("#actionBar"),
+  actionStatus: document.querySelector("#actionStatus"),
   printButton: document.querySelector("#printButton"),
   icsButton: document.querySelector("#icsButton"),
   selectAllButton: document.querySelector("#selectAllButton"),
@@ -155,105 +184,285 @@ const el = {
 };
 
 function render() {
-  renderStats();
-  renderCourseList();
-  renderConflicts();
+  const conflicts = getConflicts(getSelectedCourses());
+  renderSemester();
+  renderStats(conflicts);
+  renderCourseList(conflicts);
+  renderSchedule(conflicts);
+}
+
+function renderSchedule(conflicts = getConflicts(getSelectedCourses())) {
+  renderConflicts(conflicts);
+  renderWeek();
   renderTimetable();
   renderHeader();
 }
 
-function renderHeader() {
-  el.printTitle.textContent = el.studentName.value.trim() || "HSRW Student";
-  el.printSubtitle.textContent = el.programmeName.value.trim() || "Semester timetable";
-  el.printDates.textContent = `${formatDate(el.semesterStart.value)} - ${formatDate(el.semesterEnd.value)}`;
+function getRange() {
+  return clampWindow(semester, el.semesterStart.value, el.semesterEnd.value);
 }
 
-function renderCourseList() {
-  el.courseList.innerHTML = "";
-  if (!courses.length) {
-    el.courseList.innerHTML = `
-      <div class="empty-courses">
-        Upload a lecture timetable PDF or paste timetable text to generate course choices.
-      </div>
-    `;
-    return;
-  }
-  const visibleCourses = courses.filter(matchesSearch);
-  if (!visibleCourses.length) {
-    el.courseList.innerHTML = `
-      <div class="empty-courses">
-        No courses match this search.
-      </div>
-    `;
-    return;
-  }
-  visibleCourses.forEach((course) => {
-    const card = document.createElement("article");
-    const hasConflict = courseHasConflict(course);
-    card.className = `course-card ${course.selected ? "selected" : ""} ${hasConflict ? "has-conflict" : ""}`;
-    card.innerHTML = `
-      <h3>${escapeHtml(course.title)}</h3>
-      <div class="meta">
-        <span>${escapeHtml(course.code || "Course")} · ${dayLabels[course.day]} · ${course.start}-${course.end}</span>
-        <span>${escapeHtml(course.professor || "Professor pending")}</span>
-        <span>${escapeHtml(formatLocation(course))}</span>
-      </div>
-      ${hasConflict ? `<span class="conflict-badge">Time clash</span>` : ""}
-      ${course.suggested ? `<span class="suggested-badge">Suggested by semester plan</span>` : ""}
-      ${course.editing ? renderCourseEditor(course) : ""}
-      <span class="course-actions">
-        <label class="toggle-row">
-          <input type="checkbox" ${course.selected ? "checked" : ""} data-course="${course.id}">
-          Include in timetable
-        </label>
-        <button class="edit-course" type="button" data-edit="${course.id}">${course.editing ? "Done" : "Edit"}</button>
-        <button class="remove-course" type="button" data-remove="${course.id}">Remove</button>
-      </span>
-    `;
-    el.courseList.append(card);
+function setSemester(id) {
+  semester = getSemester(id);
+  const [start, end] = semester.lectures || [semester.start, semester.end];
+  [el.semesterStart, el.semesterEnd].forEach((input) => {
+    input.min = semester.start;
+    input.max = semester.end;
   });
+  el.semesterStart.value = start;
+  el.semesterEnd.value = end;
+  activeWeek = "";
+}
+
+function renderSemester() {
+  const currentId = semesterIdForDate(toLocalIsoDate(new Date()));
+  const nextId = nextSemesterId(currentId);
+  const ids = [previousSemesterId(currentId), currentId, nextId, nextSemesterId(nextId)];
+  if (!ids.includes(semester.id)) ids.push(semester.id);
+  ids.sort((a, b) => getSemester(a).start.localeCompare(getSemester(b).start));
+  el.semesterSelect.innerHTML = ids
+    .map((id) => `<option value="${id}" ${id === semester.id ? "selected" : ""}>${getSemester(id).label}</option>`)
+    .join("");
+
+  const today = toLocalIsoDate(new Date());
+  const length = parseIsoDate(semester.end) - parseIsoDate(semester.start);
+  const done = Math.min(1, Math.max(0, (parseIsoDate(today) - parseIsoDate(semester.start)) / length));
+  el.semesterProgress.style.width = `${done * 100}%`;
+  const total = weeksBetween(semester.start, semester.end) + 1;
+  const state = today < semester.start
+    ? "not started yet"
+    : today > semester.end
+      ? "finished"
+      : `week ${weeksBetween(semester.start, today) + 1} of ${total}`;
+  el.semesterSpan.textContent = `${formatDate(semester.start)} to ${formatDate(semester.end)}, ${state}`;
+
+  const range = getRange();
+  el.periodControl.hidden = !semester.lectures;
+  const periods = { lectures: semester.lectures, semester: [semester.start, semester.end] };
+  el.periodControl.querySelectorAll("button").forEach((button) => {
+    const period = periods[button.dataset.period];
+    button.setAttribute("aria-pressed", String(Boolean(period) && period[0] === range.start && period[1] === range.end));
+  });
+  el.periodNote.textContent = semester.lectures
+    ? "Weekly classes repeat between these days and skip lecture-free days."
+    : "The lecture period for this semester is not stored here, so classes fill the whole semester. Check the official dates and adjust the days above.";
+
+  const rows = semester.breaks
+    .filter(([start, end]) => end >= range.start && start <= range.end)
+    .map(([start, end]) => ["No lectures", formatDateSpan(start < range.start ? range.start : start, end > range.end ? range.end : end)]);
+  if (role === "student") rows.push(["Re-register for next semester by", formatDate(semester.reRegistration)]);
+  el.keyDates.innerHTML = rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("");
+}
+
+function renderHeader() {
+  const range = getRange();
+  el.printTitle.textContent = el.studentName.value.trim() || "Personal timetable";
+  el.printSubtitle.textContent = [el.programmeName.value.trim(), semester.label].filter(Boolean).join(", ");
+  el.printDates.textContent = `${formatDate(range.start)} to ${formatDate(range.end)}`;
+}
+
+function renderCourseList(conflicts) {
+  if (!courses.length) {
+    el.courseList.innerHTML = `<p class="empty">Your courses appear here after you add a timetable.</p>`;
+    return;
+  }
+  const visibleCourses = courses.filter(isVisible);
+  if (!visibleCourses.length) {
+    el.courseList.innerHTML = `<p class="empty">No courses match. Try a different search.</p>`;
+    return;
+  }
+  const clashing = new Set(conflicts.flatMap((conflict) => [conflict.first.id, conflict.second.id]));
+  el.courseList.innerHTML = Object.entries(dayLabels).map(([dayCode, label]) => {
+    const dayCourses = visibleCourses
+      .filter((course) => course.day === dayCode)
+      .sort((a, b) => a.start.localeCompare(b.start));
+    if (!dayCourses.length) return "";
+    return `
+      <section class="day-group">
+        <h3>${label}</h3>
+        <div class="day-courses">${dayCourses.map((course) => renderCourseCard(course, clashing.has(course.id))).join("")}</div>
+      </section>
+    `;
+  }).join("");
+}
+
+function renderCourseCard(course, hasConflict) {
+  const details = [course.professor, formatLocation(course)].filter(Boolean).join(", ");
+  const schedule = describeSchedule(course);
+  return `
+    <article class="course-card ${course.selected ? "selected" : ""}">
+      <label class="course-toggle">
+        <input type="checkbox" ${course.selected ? "checked" : ""} data-course="${course.id}">
+        <span>
+          <strong>${escapeHtml(course.title)}</strong>
+          <span>${escapeHtml([`${course.start}\u2013${course.end}`, course.type, course.code].filter(Boolean).join(" · "))}</span>
+          ${details ? `<span>${escapeHtml(details)}</span>` : ""}
+          ${schedule ? `<span>${escapeHtml(schedule)}</span>` : ""}
+        </span>
+      </label>
+      <div class="course-foot">
+        ${hasConflict ? `<span class="badge clash">Time clash</span>` : ""}
+        ${course.suggested ? `<span class="badge">In your study plan</span>` : ""}
+        <button class="text-button" type="button" data-edit="${course.id}" aria-label="${course.editing ? "Finish editing" : "Edit"} ${escapeHtml(course.title)}">${course.editing ? "Done" : "Edit"}</button>
+        <button class="text-button" type="button" data-remove="${course.id}" aria-label="Remove ${escapeHtml(course.title)}">Remove</button>
+      </div>
+      ${course.editing ? renderCourseEditor(course) : ""}
+    </article>
+  `;
+}
+
+function describeSchedule(course) {
+  if (course.dates?.length) return `Only on ${course.dates.map(formatShortDate).join(", ")}`;
+  if (course.datesPending) return "Block course, dates not announced";
+  return [
+    course.interval === 2 ? `Every two weeks${course.startDate ? "" : ", check the first date"}` : "",
+    course.startDate ? `${course.interval === 2 ? "from" : "From"} ${formatShortDate(course.startDate)}` : "",
+  ].filter(Boolean).join(" ");
 }
 
 function renderCourseEditor(course) {
+  const field = (name, label, type, wide) => `
+    <label class="${wide ? "wide" : ""}">${label}
+      <input data-edit-field="${name}" data-id="${course.id}" type="${type}" value="${escapeHtml(course[name])}">
+    </label>`;
   return `
-    <div class="course-editor" data-editor="${course.id}">
-      <input data-edit-field="code" data-id="${course.id}" type="text" value="${escapeHtml(course.code)}" placeholder="Course code">
-      <input data-edit-field="title" data-id="${course.id}" type="text" value="${escapeHtml(course.title)}" placeholder="Course name">
-      <input data-edit-field="professor" data-id="${course.id}" type="text" value="${escapeHtml(course.professor)}" placeholder="Professor">
-      <input data-edit-field="room" data-id="${course.id}" type="text" value="${escapeHtml(course.room)}" placeholder="Hall / room">
-      <select data-edit-field="day" data-id="${course.id}">
-        ${Object.entries(dayLabels).map(([value, label]) => `<option value="${value}" ${course.day === value ? "selected" : ""}>${label}</option>`).join("")}
-      </select>
-      <input data-edit-field="start" data-id="${course.id}" type="time" value="${escapeHtml(course.start)}">
-      <input data-edit-field="end" data-id="${course.id}" type="time" value="${escapeHtml(course.end)}">
+    <div class="course-editor">
+      ${field("title", "Course name", "text", true)}
+      ${field("professor", "Professor", "text")}
+      ${field("room", "Room", "text")}
+      ${field("start", "Starts", "time")}
+      ${field("end", "Ends", "time")}
+      <label>Day
+        <select data-edit-field="day" data-id="${course.id}">
+          ${Object.entries(dayLabels).map(([value, label]) => `<option value="${value}" ${course.day === value ? "selected" : ""}>${label}</option>`).join("")}
+        </select>
+      </label>
+      ${course.dates?.length ? "" : `
+        ${field("startDate", "First class (optional)", "date")}
+        <label class="wide">Repeats
+          <select data-edit-field="interval" data-id="${course.id}">
+            <option value="1" ${course.interval === 2 ? "" : "selected"}>Every week</option>
+            <option value="2" ${course.interval === 2 ? "selected" : ""}>Every two weeks</option>
+          </select>
+        </label>`}
     </div>
   `;
 }
 
-function renderStats() {
+function renderStats(conflicts = getConflicts(getSelectedCourses())) {
   const selected = getSelectedCourses().length;
   const total = courses.length;
-  const conflicts = getConflicts(getSelectedCourses()).length;
-  el.courseStats.textContent = total
-    ? `${total} course${total === 1 ? "" : "s"} found · ${selected} selected${conflicts ? ` · ${conflicts} clash${conflicts === 1 ? "" : "es"}` : ""}`
-    : "No timetable loaded yet.";
+  el.courseStats.textContent = total ? `${selected} of ${total} selected` : "No timetable loaded yet.";
+  el.actionBar.hidden = !total && !document.body.classList.contains("tour-open");
+  el.icsButton.disabled = !selected;
+  el.printButton.disabled = !selected;
+  const clashes = conflicts.length ? `, ${conflicts.length} time clash${conflicts.length === 1 ? "" : "es"}` : "";
+  el.actionStatus.textContent = statusMessage || (selected
+    ? `${selected} course${selected === 1 ? "" : "s"}${clashes}. Last day ${formatDate(getRange().end)}.`
+    : "Select courses to build your calendar.");
 }
 
-function renderConflicts() {
-  const conflicts = getConflicts(getSelectedCourses());
-  if (!conflicts.length) {
-    el.conflictPanel.innerHTML = "";
-    return;
-  }
-
-  el.conflictPanel.innerHTML = `
-    <h2>Time clashes to review</h2>
-    <p>These are warnings only. You can still export the timetable if the clash is intentional.</p>
-    <div class="conflict-list">
+function renderConflicts(conflicts) {
+  el.conflictPanel.innerHTML = conflicts.length ? `
+    <h3>Some courses overlap</h3>
+    <ul>
       ${conflicts.map((conflict) => `
-        <div class="conflict-item">
-          <strong>${dayLabels[conflict.day]} ${conflict.start}-${conflict.end}</strong>
-          <span>${escapeHtml(conflict.first.title)} / ${escapeHtml(conflict.second.title)}</span>
+        <li>${dayLabels[conflict.day]} ${conflict.start}\u2013${conflict.end}: ${escapeHtml(conflict.first.title)} and ${escapeHtml(conflict.second.title)}${conflict.dates.length <= 3 ? ` (${conflict.dates.map(formatShortDate).join(", ")})` : ""}</li>
+      `).join("")}
+    </ul>
+  ` : "";
+}
+
+function getHueClasses(selected) {
+  const titles = [...new Set(selected.map((course) => course.title))];
+  return new Map(titles.map((title, index) => [title, `hue-${index % 7}`]));
+}
+
+function hasValidTimes(course) {
+  return Boolean(parseTime(course.start) && parseTime(course.end) && course.start < course.end);
+}
+
+// Places overlapping classes side by side.
+function assignLanes(events) {
+  const placed = [];
+  let cluster = [];
+  let clusterEnd = 0;
+  const finish = () => {
+    const lanes = Math.max(0, ...cluster.map((event) => event.lane + 1));
+    cluster.forEach((event) => placed.push({ ...event, lanes }));
+    cluster = [];
+  };
+  events
+    .map((course) => ({ course, from: timeToMinutes(course.start), to: timeToMinutes(course.end) }))
+    .sort((a, b) => a.from - b.from || b.to - a.to)
+    .forEach((event) => {
+      if (cluster.length && event.from >= clusterEnd) finish();
+      if (!cluster.length) clusterEnd = 0;
+      let lane = 0;
+      while (cluster.some((other) => other.lane === lane && other.to > event.from)) lane += 1;
+      cluster.push({ ...event, lane });
+      clusterEnd = Math.max(clusterEnd, event.to);
+    });
+  finish();
+  return placed;
+}
+
+function renderWeek() {
+  const range = getRange();
+  const today = toLocalIsoDate(new Date());
+  const selected = getSelectedCourses().filter(hasValidTimes);
+  const schedule = selected.map((course) => ({ course, dates: getOccurrences(course, range) }));
+  const allDates = schedule.flatMap((item) => item.dates).sort();
+  const firstDate = allDates[0] && allDates[0] < range.start ? allDates[0] : range.start;
+  const lastDate = allDates.length && allDates[allDates.length - 1] > range.end ? allDates[allDates.length - 1] : range.end;
+  const firstWeek = getMonday(firstDate);
+  const lastWeek = getMonday(lastDate);
+  if (!activeWeek) activeWeek = today >= firstWeek && today <= range.end ? getMonday(today) : getMonday(range.start);
+  if (activeWeek < firstWeek) activeWeek = firstWeek;
+  if (activeWeek > lastWeek) activeWeek = lastWeek;
+
+  el.previousWeek.disabled = activeWeek === firstWeek;
+  el.nextWeek.disabled = activeWeek === lastWeek;
+  const showSaturday = selected.some((course) => course.day === "SA");
+  const dayCodes = Object.keys(dayLabels).slice(0, showSaturday ? 6 : 5);
+  const dates = dayCodes.map((_, index) => addDays(activeWeek, index));
+  el.weekTitle.textContent = formatDateSpan(dates[0], dates[dates.length - 1]);
+
+  const days = dates.map((date) => ({
+    date,
+    free: date < range.start || date > range.end ? "Outside lectures" : isInBreak(date, semester.breaks) ? "No lectures" : "",
+    events: assignLanes(schedule.filter((item) => item.dates.includes(date)).map((item) => item.course)),
+  }));
+  const count = days.reduce((sum, day) => sum + day.events.length, 0);
+  const weekText = `Week ${weeksBetween(firstWeek, activeWeek) + 1} of ${weeksBetween(firstWeek, lastWeek) + 1}`;
+  el.weekSubtitle.textContent = !selected.length
+    ? `${weekText}. Select courses to fill it.`
+    : `${weekText}, ${count ? `${count} class${count === 1 ? "" : "es"}` : "no classes"}`;
+
+  const firstHour = Math.min(8, ...selected.map((course) => Math.floor(timeToMinutes(course.start) / 60)));
+  const lastHour = Math.max(18, ...selected.map((course) => Math.ceil(timeToMinutes(course.end) / 60)));
+  const hours = lastHour - firstHour;
+  const hues = getHueClasses(selected);
+  const emptyClass = (day) => (day.events.length || day.free === "No lectures" ? "" : "no-classes");
+
+  el.weekGrid.innerHTML = `
+    <div class="week" style="--days:${days.length};--hours:${hours}">
+      <span class="week-corner"></span>
+      <div class="week-hours">
+        ${Array.from({ length: hours - 1 }, (_, index) => `<span style="--row:${index + 1}">${String(firstHour + index + 1).padStart(2, "0")}:00</span>`).join("")}
+      </div>
+      ${days.map((day, index) => `
+        <div class="week-day-name ${emptyClass(day)} ${day.date === today ? "today" : ""}" style="grid-column:${index + 2};grid-row:1">${dayLabels[dayCodes[index]]} <b>${Number(day.date.slice(8))}</b></div>
+        <div class="week-column ${emptyClass(day)} ${day.free ? "free" : ""}" style="grid-column:${index + 2};grid-row:2">
+          ${day.free && !day.events.length ? `<span class="free-label">${day.free}</span>` : ""}
+          ${day.events.map((event) => `
+            <article class="week-event ${hues.get(event.course.title)} ${event.lanes > 2 ? "narrow" : ""}" title="${escapeHtml(`${event.course.title}, ${event.course.start}\u2013${event.course.end}, ${formatLocation(event.course)}`)}" style="--top:${event.from / 60 - firstHour};--length:${(event.to - event.from) / 60};--lane:${event.lane};--lanes:${event.lanes}">
+              <strong>${escapeHtml(event.course.title)}</strong>
+              <span>${event.course.start}\u2013${event.course.end}</span>
+              <span>${escapeHtml(formatLocation(event.course))}</span>
+              ${role === "student" ? `<span>${escapeHtml(event.course.professor)}</span>` : ""}
+            </article>
+          `).join("")}
         </div>
       `).join("")}
     </div>
@@ -262,29 +471,13 @@ function renderConflicts() {
 
 function renderTimetable() {
   const selected = getSelectedCourses();
-  const slots = getTimeSlots(selected);
-  const days = Object.entries(dayLabels);
-
+  renderBlockDetails(selected);
   if (!selected.length) {
-    el.calendarGrid.innerHTML = `
-      <table class="timetable-table">
-        <thead>
-          <tr>
-            <th>Time</th>
-            ${days.map(([, label]) => `<th>${label}</th>`).join("")}
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td colspan="6" class="empty-table-cell">Select courses to build your personal timetable.</td>
-          </tr>
-        </tbody>
-      </table>
-    `;
-    renderBlockDetails(selected);
+    el.calendarGrid.innerHTML = `<p class="note">Select courses to build your timetable.</p>`;
     return;
   }
-
+  const hues = getHueClasses(selected);
+  const days = Object.entries(dayLabels).filter(([code]) => code !== "SA" || selected.some((course) => course.day === "SA"));
   el.calendarGrid.innerHTML = `
     <table class="timetable-table">
       <thead>
@@ -294,21 +487,20 @@ function renderTimetable() {
         </tr>
       </thead>
       <tbody>
-        ${slots.map((slot) => `
+        ${getTimeSlots(selected).map((slot) => `
           <tr>
-            <th class="time-cell">${slot.start}-${slot.end}</th>
+            <th class="time-cell">${slot.start}\u2013${slot.end}</th>
             ${days.map(([dayCode]) => {
               const coursesInCell = selected
                 .filter((course) => course.day === dayCode && course.start === slot.start && course.end === slot.end)
                 .sort((a, b) => a.title.localeCompare(b.title));
-              return `<td>${coursesInCell.map(renderTableCourse).join("")}</td>`;
+              return `<td>${coursesInCell.map((course) => renderTableCourse(course, hues.get(course.title))).join("")}</td>`;
             }).join("")}
           </tr>
         `).join("")}
       </tbody>
     </table>
   `;
-  renderBlockDetails(selected);
 }
 
 function getTimeSlots(selected) {
@@ -326,14 +518,16 @@ function getTimeSlots(selected) {
     .sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start) || timeToMinutes(a.end) - timeToMinutes(b.end));
 }
 
-function renderTableCourse(course) {
-  const location = formatLocation(course);
+function renderTableCourse(course, hue) {
+  const lines = [
+    [course.type, role === "student" ? course.professor : ""].filter(Boolean).join(", "),
+    formatLocation(course),
+    course.dates?.length ? "Selected dates only, see below" : describeSchedule(course),
+  ].filter(Boolean);
   return `
-    <article class="table-course">
+    <article class="table-course ${hue}">
       <strong>${escapeHtml(course.title)}</strong>
-      <span>${escapeHtml([course.type, course.professor].filter(Boolean).join(" · "))}</span>
-      ${location ? `<span>${escapeHtml(location)}</span>` : ""}
-      ${course.dates?.length ? `<span>Some dates only - see block section below</span>` : ""}
+      ${lines.map((line) => `<span>${escapeHtml(line)}</span>`).join("")}
     </article>
   `;
 }
@@ -341,34 +535,29 @@ function renderTableCourse(course) {
 function renderBlockDetails(selected) {
   const blockCourses = selected.filter((course) => course.dates?.length);
   if (!blockCourses.length) {
-    el.agendaList.innerHTML = `<p class="agenda-note">No block-course dates found in the selected courses.</p>`;
+    el.agendaList.innerHTML = "";
     return;
   }
-
+  const outside = blockCourses.some((course) => course.dates.some((date) => date < semester.start || date > semester.end));
   el.agendaList.innerHTML = `
+    <h3>Block course dates</h3>
+    ${outside ? `<p class="note">Some dates are outside the ${semester.label}. Check that the right semester is selected.</p>` : ""}
     <table class="block-table">
       <thead>
-        <tr>
-          <th>Course</th>
-          <th>Date(s)</th>
-          <th>Time</th>
-          <th>Professor</th>
-          <th>Location / Mode</th>
-        </tr>
+        <tr><th>Course</th><th>Dates</th><th>Time</th><th>Professor</th><th>Room</th></tr>
       </thead>
       <tbody>
         ${blockCourses.map((course) => `
           <tr>
             <td>${escapeHtml(course.title)}</td>
             <td>${course.dates.map(formatDate).join(", ")}</td>
-            <td>${course.start}-${course.end}</td>
+            <td>${course.start}\u2013${course.end}</td>
             <td>${escapeHtml(course.professor)}</td>
             <td>${escapeHtml(formatLocation(course))}</td>
           </tr>
         `).join("")}
       </tbody>
     </table>
-    <p class="agenda-note">Where two lecturers or rooms are listed, the source timetable includes both.</p>
   `;
 }
 
@@ -377,30 +566,33 @@ function getSelectedCourses() {
 }
 
 function getConflicts(selected) {
+  const range = getRange();
+  const occurrences = new Map(selected.map((course) => [course.id, getOccurrences(course, range)]));
   const conflicts = [];
   selected.forEach((first, firstIndex) => {
     selected.slice(firstIndex + 1).forEach((second) => {
-      if (first.day !== second.day) return;
-      if (!first.start || !first.end || !second.start || !second.end) return;
+      if (!hasValidTimes(first) || !hasValidTimes(second)) return;
       const start = Math.max(timeToMinutes(first.start), timeToMinutes(second.start));
       const end = Math.min(timeToMinutes(first.end), timeToMinutes(second.end));
-      if (start < end) {
-        conflicts.push({
-          day: first.day,
-          start: minutesToTime(start),
-          end: minutesToTime(end),
-          first,
-          second,
-        });
-      }
+      if (start >= end) return;
+      // Block courses only clash when they really meet on the same date.
+      const dates = occurrences.get(first.id).filter((date) => occurrences.get(second.id).includes(date));
+      if (!dates.length) return;
+      conflicts.push({
+        day: first.day,
+        start: minutesToTime(start),
+        end: minutesToTime(end),
+        dates,
+        first,
+        second,
+      });
     });
   });
   return conflicts;
 }
 
-function courseHasConflict(course) {
-  if (!course.selected) return false;
-  return getConflicts(getSelectedCourses()).some((conflict) => conflict.first.id === course.id || conflict.second.id === course.id);
+function isVisible(course) {
+  return matchesSearch(course) && (!el.groupFilter.value || course.group === el.groupFilter.value);
 }
 
 function matchesSearch(course) {
@@ -416,27 +608,35 @@ function matchesSearch(course) {
   return haystack.includes(currentSearch);
 }
 
-function addManualCourse() {
-  const title = el.manualTitle.value.trim();
-  if (!title) {
-    el.manualTitle.focus();
+function addManualCourse(event) {
+  event.preventDefault();
+  if (el.manualEnd.value <= el.manualStart.value) {
+    el.manualEnd.setCustomValidity("The end must be after the start.");
+    el.manualEnd.reportValidity();
     return;
   }
   courses.push({
     id: crypto.randomUUID(),
-    title,
+    code: "",
+    title: el.manualTitle.value.trim(),
     professor: el.manualProfessor.value.trim(),
     room: el.manualRoom.value.trim(),
     roomCode: "",
-    type: "Course",
+    type: "",
     day: el.manualDay.value,
     start: el.manualStart.value,
     end: el.manualEnd.value,
+    dates: [],
+    startDate: "",
+    interval: 1,
     selected: true,
   });
   el.manualTitle.value = "";
   render();
 }
+
+const courseTypeStart = new RegExp(`^(${courseTypeSource})(?:\\s+(.*))?$`);
+const courseTypeEnd = new RegExp(`^(.+?)\\s+(${courseTypeSource})$`);
 
 function parseTimetableText(text) {
   const lines = prepareLines(text);
@@ -504,16 +704,16 @@ function detailsToCourse(details, day, start, end) {
   const cleanedDetails = details.map(cleanLine).filter((line) => line && !isNoiseLine(line));
   if (!cleanedDetails.length) return null;
   const normalizedDetails = moveTrailingCourseType(cleanedDetails);
-  const modeIndex = normalizedDetails.findIndex((line) => /^(L&E|L|PT|E|P|S|V|Ü)\b/i.test(line));
+  const modeIndex = normalizedDetails.findIndex((line) => courseTypeStart.test(line));
   const possibleTitleLines = getTitleLines(details, modeIndex);
-  const blockIndex = possibleTitleLines.findIndex((line) => /^Block course:/i.test(line));
+  const blockIndex = possibleTitleLines.findIndex((line) => scheduleNotePattern.test(line));
   const titleLines = blockIndex > -1 ? possibleTitleLines.slice(0, blockIndex) : possibleTitleLines;
   const titleRaw = titleLines.join(" ").replace(/\s+/g, " ").trim();
   const codeMatch = titleRaw.match(/^(\d{4})\s*(.+)$/);
   const code = codeMatch ? codeMatch[1] : "";
   const title = codeMatch ? codeMatch[2] : titleRaw;
   if (!title) return null;
-  const typeMatch = modeIndex > -1 ? normalizedDetails[modeIndex].match(/^(L&E|L|PT|E|P|S|V|Ü)\b\s*(.*)$/i) : null;
+  const typeMatch = modeIndex > -1 ? normalizedDetails[modeIndex].match(courseTypeStart) : null;
   const type = typeMatch ? typeMatch[1] : "";
   const inlineAfterType = typeMatch?.[2] ? [typeMatch[2]] : [];
   const rest = modeIndex === 0
@@ -521,7 +721,6 @@ function detailsToCourse(details, day, start, end) {
     : modeIndex > 0
       ? [...inlineAfterType, ...normalizedDetails.slice(modeIndex + 1)]
       : normalizedDetails.slice(titleLines.length);
-  const dates = extractDates(normalizedDetails.join(" "));
   const meta = extractCourseMeta(rest);
 
   return {
@@ -535,8 +734,8 @@ function detailsToCourse(details, day, start, end) {
     day,
     start,
     end,
-    dates,
-    selected: true,
+    ...parseSchedule(normalizedDetails.join(" ")),
+    selected: false,
   };
 }
 
@@ -599,7 +798,7 @@ function getTitleLines(details, modeIndex) {
 function isCourseMetadata(line) {
   return isProfessorLine(line) ||
     /^\d{2}\s+\d{2}\s+\d{3}$/.test(line) ||
-    /^Block course:/i.test(line) ||
+    scheduleNotePattern.test(line) ||
     /\b\d{2}\.\d{2}\.\d{2,4}\b/.test(line);
 }
 
@@ -681,9 +880,9 @@ function parseTimeRange(value = "") {
 
 function moveTrailingCourseType(details) {
   return details.flatMap((line) => {
-    const match = line.match(/^(.+?)(?:\s+(L&E|L|PT|E|P|S|V|Ü)|(L&E|PT))$/i);
+    const match = line.match(courseTypeEnd);
     if (!match) return [line];
-    return [match[2] || match[3], match[1]];
+    return [match[2], match[1]];
   });
 }
 
@@ -726,69 +925,51 @@ function pdfRowToLine(items) {
 }
 
 function setImportSummary(message) {
-  el.importSummary.innerHTML = message
-    ? `<div class="summary-pill">${escapeHtml(message)}</div>`
-    : "";
-}
-
-function extractDates(text) {
-  const matches = text.match(/\b\d{2}\.\d{2}\.\d{2,4}\b/g) || [];
-  return matches.map((date) => {
-    const [day, month, year] = date.split(".");
-    const fullYear = year.length === 2 ? `20${year}` : year;
-    return `${fullYear}-${month}-${day}`;
-  });
+  el.importSummary.textContent = message;
 }
 
 async function handleFileUpload(file) {
-  setImportSummary(`Reading ${file.name}...`);
   el.fileStatus.textContent = `Reading ${file.name}...`;
-  el.rawText.value = "";
-  courses = [];
-  render();
+  setImportSummary("");
   try {
-    const text = await readFileText(file);
+    const { text, parsed } = await readTimetable(file);
     el.rawText.value = text;
-    const imported = importParsedText(text);
-    if (imported) {
-      const selected = getSelectedCourses().length;
-      el.fileStatus.textContent = `Imported ${file.name}`;
-      setImportSummary(`${courses.length} course${courses.length === 1 ? "" : "s"} found from ${file.name}. ${selected} selected.`);
-    }
+    el.fileStatus.textContent = file.name;
+    importCourses(parsed, text);
   } catch (error) {
-    el.fileStatus.textContent = "Could not read this timetable here. Paste copied timetable text below.";
-    setImportSummary("PDF import failed in this browser. Copy the timetable text from the PDF and use Read Timetable Text.");
+    console.error(error);
+    el.fileStatus.textContent = file.name;
+    setImportSummary("This file could not be read. Open the PDF, copy its text, and use Paste text instead.");
   }
 }
 
 async function handleSemesterPlanUpload(file) {
   el.semesterPlanStatus.textContent = `Reading ${file.name}...`;
-  if (file.type.startsWith("image/")) {
-    el.semesterPlanStatus.textContent = `${file.name} added as a visual reference. Upload a text or PDF plan to auto-suggest matches.`;
-    return;
-  }
-
   try {
-    const text = await readFileText(file);
-    semesterPlanText = text;
-    const matchCount = suggestCoursesFromPlan(text);
+    semesterPlanText = (await readTimetable(file)).text;
+    const matchCount = suggestCoursesFromPlan(semesterPlanText);
     el.semesterPlanStatus.textContent = matchCount
-      ? `${matchCount} timetable course${matchCount === 1 ? "" : "s"} matched your semester plan.`
-      : "Semester plan added. No exact course matches found yet.";
+      ? `${matchCount} course${matchCount === 1 ? "" : "s"} in the timetable match your study plan.`
+      : "Study plan added. No matching courses yet.";
     render();
   } catch (error) {
-    el.semesterPlanStatus.textContent = "Could not read this semester plan here. You can still select courses manually.";
+    console.error(error);
+    el.semesterPlanStatus.textContent = "This study plan could not be read. You can still pick courses yourself.";
   }
 }
 
-async function readFileText(file) {
+async function readTimetable(file) {
   if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
-    return extractPdfText(file);
+    const pages = await extractPdfPages(file);
+    const text = pages.map(pdfItemsToLines).join("\n\n");
+    const parsed = parsePdfLayout(pages);
+    return { text, parsed: parsed.length ? parsed : parseTimetableText(text) };
   }
-  return file.text();
+  const text = await file.text();
+  return { text, parsed: parseTimetableText(text) };
 }
 
-async function extractPdfText(file) {
+async function extractPdfPages(file) {
   const pdfjsLib = await loadPdfJs();
   const buffer = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
@@ -796,9 +977,9 @@ async function extractPdfText(file) {
   for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
     const page = await pdf.getPage(pageNumber);
     const content = await page.getTextContent();
-    pages.push(pdfItemsToLines(content.items));
+    pages.push(content.items);
   }
-  return pages.join("\n\n");
+  return pages;
 }
 
 async function loadPdfJs() {
@@ -810,20 +991,75 @@ async function loadPdfJs() {
   throw new Error("PDF.js is not loaded. Check that assets/pdf.min.js is available on the hosted site.");
 }
 
-function importParsedText(text) {
-  const parsed = parseTimetableText(text);
+function importCourses(parsed, text) {
   if (!parsed.length) {
-    courses = [];
-    render();
-    el.fileStatus.textContent = "No course rows found yet. Try pasting copied timetable text.";
-    setImportSummary("No course rows found. Check that the text includes weekdays and times, then try again.");
-    return false;
+    setImportSummary("No courses found. The timetable needs weekdays and times.");
+    return;
   }
-  courses = parsed;
+  courses = dedupeCourses(parsed);
+  statusMessage = "";
+  const detectedId = detectSemesterId(text, courses.flatMap((course) => [...(course.dates || []), course.startDate].filter(Boolean)));
+  if (detectedId) setSemester(detectedId);
   if (semesterPlanText) suggestCoursesFromPlan(semesterPlanText);
+  fillChoices();
+  setImportSummary(`${courses.length} courses found${detectedId ? ` for the ${semester.label}` : ""}.`);
+  if (role === "professor" && el.professorName.value.trim()) selectTeaching();
+  else render();
+}
+
+function fillChoices() {
+  const professors = [...new Set(courses.map((course) => course.professor).filter(Boolean))].sort();
+  el.professorList.innerHTML = professors.map((name) => `<option value="${escapeHtml(name)}"></option>`).join("");
+  const groups = [...new Set(courses.map((course) => course.group).filter(Boolean))];
+  el.groupFilter.hidden = groups.length < 2;
+  el.groupFilter.innerHTML = `<option value="">All study semesters</option>${groups.map((group) => `<option>${escapeHtml(group)}</option>`).join("")}`;
+}
+
+// Accepts "Hansen" as well as "Prof. Dr. Hansen".
+function selectTeaching() {
+  const wanted = normalizeForMatch(el.professorName.value)
+    .split(" ")
+    .filter((word) => word && !["prof", "professor", "dr", "mr", "ms", "mrs"].includes(word));
+  if (!wanted.length) {
+    el.professorName.focus();
+    return;
+  }
+  if (!courses.length) {
+    setImportSummary("Add the timetable first, then your teaching is selected.");
+    return;
+  }
+  const teaches = (course) => {
+    const words = normalizeForMatch(course.professor).split(" ");
+    return wanted.every((word) => words.includes(word));
+  };
+  const count = courses.filter(teaches).length;
+  if (!count) {
+    setImportSummary("No courses found under that name. Check the spelling used in the timetable.");
+    return;
+  }
+  statusMessage = "";
+  courses = courses.map((course) => ({ ...course, selected: teaches(course) }));
+  setImportSummary(`${count} course${count === 1 ? "" : "s"} selected.`);
   render();
-  setImportSummary(`${courses.length} course${courses.length === 1 ? "" : "s"} found. Review the cards, then select the ones you need.`);
-  return true;
+}
+
+function setRole(nextRole) {
+  role = nextRole;
+  const isProfessor = role === "professor";
+  setPressed("role", role);
+  el.introText.textContent = isProfessor
+    ? "Upload the HSRW lecture timetable, enter your surname, and add your teaching to your calendar."
+    : "Upload the HSRW lecture timetable, pick your courses, and add them to your phone.";
+  el.professorTools.hidden = !isProfessor;
+  el.planDetails.hidden = isProfessor;
+  el.programmeLabel.textContent = isProfessor ? "Faculty" : "Programme";
+  render();
+}
+
+function setPressed(name, value) {
+  document.querySelectorAll(`[data-${name}]`).forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset[name] === value));
+  });
 }
 
 function suggestCoursesFromPlan(text) {
@@ -853,63 +1089,58 @@ function dedupeCourses(list) {
 }
 
 function downloadIcs() {
-  const selected = getSelectedCourses();
-  if (!selected.length) {
-    el.importSummary.innerHTML = `<div class="summary-pill">Select at least one course before downloading a calendar.</div>`;
+  const range = getRange();
+  const selected = getSelectedCourses().filter(hasValidTimes);
+  const events = selected.map((course) => courseToEvents(course, range));
+  const exported = events.filter((list) => list.length).length;
+  if (!exported) {
+    statusMessage = "None of the selected courses has a class in this period.";
+    renderStats();
     return;
   }
-  const start = el.semesterStart.value;
-  const end = el.semesterEnd.value;
   const ics = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
     "PRODID:-//HSRW Timetable Studio//Semester Planner//EN",
     "CALSCALE:GREGORIAN",
-    ...selected.flatMap((course) => courseToEvents(course, start, end)),
+    `X-WR-CALNAME:${escapeIcs(`HSRW ${semester.label}`)}`,
+    ...events.flat(),
     "END:VCALENDAR",
+    "",
   ].join("\r\n");
-  downloadFile("hsrw-personal-timetable.ics", ics, "text/calendar;charset=utf-8");
+  downloadFile(`hsrw-${semester.id}.ics`, ics, "text/calendar;charset=utf-8");
+  const skipped = getSelectedCourses().length - exported;
+  statusMessage = `Calendar downloaded with ${exported} course${exported === 1 ? "" : "s"}.${skipped ? ` ${skipped} left out because no valid date or time is set.` : ""}`;
+  renderStats();
 }
 
-function courseToEvents(course, semesterStart, semesterEnd) {
-  const dates = course.dates?.length ? course.dates : [nextWeekdayDate(semesterStart, course.day)];
-  return dates.map((date, index) => {
-    const isRecurring = !course.dates?.length;
-    const startStamp = toIcsDateTime(date, course.start);
-    const endStamp = toIcsDateTime(date, course.end);
+function courseToEvents(course, range) {
+  const occurrences = getOccurrences(course, range);
+  if (!occurrences.length) return [];
+  const recurring = !course.dates?.length;
+  const starts = recurring ? [occurrences[0]] : occurrences;
+  return starts.map((date, index) => {
     const lines = [
       "BEGIN:VEVENT",
       `UID:${course.id}-${index}@hsrw-timetable.local`,
       `DTSTAMP:${toUtcStamp(new Date())}`,
-      `DTSTART:${startStamp}`,
-      `DTEND:${endStamp}`,
+      `DTSTART:${toIcsDateTime(date, course.start)}`,
+      `DTEND:${toIcsDateTime(date, course.end)}`,
       `SUMMARY:${escapeIcs(course.code ? `${course.code} ${course.title}` : course.title)}`,
       `LOCATION:${escapeIcs(formatLocation(course))}`,
       `DESCRIPTION:${escapeIcs([course.professor, course.type].filter(Boolean).join(" · "))}`,
     ];
-    if (isRecurring) {
-      lines.push(`RRULE:FREQ=WEEKLY;UNTIL=${toIcsDate(semesterEnd)}T235959`);
+    if (recurring) {
+      const last = occurrences[occurrences.length - 1];
+      const step = 7 * (course.interval || 1);
+      lines.push(`RRULE:FREQ=WEEKLY;INTERVAL=${course.interval || 1};UNTIL=${toIcsDate(last)}T235959`);
+      for (let day = date; day < last; day = addDays(day, step)) {
+        if (!occurrences.includes(day)) lines.push(`EXDATE:${toIcsDateTime(day, course.start)}`);
+      }
     }
     lines.push("END:VEVENT");
     return lines.join("\r\n");
   });
-}
-
-function nextWeekdayDate(startDate, dayCode) {
-  const target = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"].indexOf(dayCode);
-  if (!startDate || target < 0) return startDate;
-  const [year, month, day] = startDate.split("-").map(Number);
-  const date = new Date(year, month - 1, day);
-  const diff = (target - date.getDay() + 7) % 7;
-  date.setDate(date.getDate() + diff);
-  return toLocalIsoDate(date);
-}
-
-function toLocalIsoDate(date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
 }
 
 function downloadFile(name, content, type) {
@@ -923,11 +1154,7 @@ function downloadFile(name, content, type) {
 }
 
 function formatLocation(course) {
-  return [course.room, course.roomCode].filter(Boolean).join(" · ");
-}
-
-function isTime(value) {
-  return Boolean(parseTime(value));
+  return [course.room, course.roomCode].filter(Boolean).join(", ");
 }
 
 function parseTime(value = "") {
@@ -951,7 +1178,16 @@ function addMinutes(time, minutesToAdd) {
 
 function formatDate(value) {
   if (!value) return "";
-  return new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(`${value}T00:00:00`));
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${value}T00:00:00`));
+}
+
+function formatShortDate(value) {
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(parseIsoDate(value));
+}
+
+function formatDateSpan(start, end) {
+  if (start === end) return formatDate(start);
+  return `${start.slice(0, 4) === end.slice(0, 4) ? formatShortDate(start) : formatDate(start)} to ${formatDate(end)}`;
 }
 
 function toIcsDate(value) {
@@ -998,6 +1234,7 @@ function escapeIcs(value = "") {
 function normalizeForMatch(value = "") {
   return String(value)
     .toLowerCase()
+    .replace(/ß/g, "ss")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/&/g, "and")
@@ -1011,6 +1248,7 @@ function startTour(force = false) {
   el.tourOverlay.classList.add("active");
   el.tourOverlay.setAttribute("aria-hidden", "false");
   document.body.classList.add("tour-open");
+  renderStats();
   updateTour();
 }
 
@@ -1020,6 +1258,7 @@ function finishTour() {
   el.tourOverlay.classList.remove("active");
   el.tourOverlay.setAttribute("aria-hidden", "true");
   document.body.classList.remove("tour-open");
+  renderStats();
 }
 
 function updateTour() {
@@ -1028,7 +1267,7 @@ function updateTour() {
   clearTourHighlight();
   if (target) {
     target.classList.add("tour-highlight");
-    target.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+    target.scrollIntoView({ behavior: "instant", block: target.offsetHeight > window.innerHeight * 0.6 ? "start" : "center", inline: "center" });
   }
 
   el.tourProgress.textContent = `Step ${activeTourIndex + 1} of ${tourSteps.length}`;
@@ -1069,11 +1308,17 @@ function updateEditedCourse(target) {
   const field = target.dataset.editField;
   const id = target.dataset.id;
   if (!field || !id) return;
-  const value = field === "start" || field === "end" ? normalizeTime(target.value) || target.value : target.value.trim();
+  const value = field === "interval" ? Number(target.value) : target.value.trim();
   courses = courses.map((course) => course.id === id ? { ...course, [field]: value } : course);
+  statusMessage = "";
   renderStats();
-  renderConflicts();
-  renderTimetable();
+  renderSchedule();
+}
+
+function renderKeepingFocus(selector) {
+  statusMessage = "";
+  render();
+  document.querySelector(selector)?.focus({ preventScroll: true });
 }
 
 el.courseList.addEventListener("change", (event) => {
@@ -1081,61 +1326,111 @@ el.courseList.addEventListener("change", (event) => {
   if (!id) return;
   const course = courses.find((item) => item.id === id);
   if (course) course.selected = event.target.checked;
-  render();
+  renderKeepingFocus(`[data-course="${id}"]`);
 });
 el.courseList.addEventListener("click", (event) => {
   const removeId = event.target.dataset.remove;
   const editId = event.target.dataset.edit;
   if (removeId) {
-    event.preventDefault();
     courses = courses.filter((course) => course.id !== removeId);
+    statusMessage = "";
     render();
   }
   if (editId) {
-    event.preventDefault();
     courses = courses.map((course) => course.id === editId ? { ...course, editing: !course.editing } : course);
-    render();
+    renderKeepingFocus(`[data-edit="${editId}"]`);
   }
 });
-el.courseList.addEventListener("input", (event) => {
-  updateEditedCourse(event.target);
+el.courseList.addEventListener("input", (event) => updateEditedCourse(event.target));
+
+[el.studentName, el.programmeName].forEach((input) => input.addEventListener("input", renderHeader));
+el.semesterSelect.addEventListener("change", () => {
+  setSemester(el.semesterSelect.value);
+  statusMessage = "";
+  render();
 });
-el.courseList.addEventListener("change", (event) => {
-  updateEditedCourse(event.target);
+[el.semesterStart, el.semesterEnd].forEach((input) => {
+  input.addEventListener("change", () => {
+    statusMessage = "";
+    render();
+  });
+  // Typed dates outside the semester snap back to it.
+  input.addEventListener("blur", () => {
+    const range = getRange();
+    el.semesterStart.value = range.start;
+    el.semesterEnd.value = range.end;
+  });
+});
+el.periodControl.addEventListener("click", (event) => {
+  const period = event.target.dataset.period;
+  if (!period) return;
+  [el.semesterStart.value, el.semesterEnd.value] = period === "lectures" ? semester.lectures : [semester.start, semester.end];
+  statusMessage = "";
+  render();
 });
 
-[el.studentName, el.programmeName, el.semesterStart, el.semesterEnd].forEach((input) => {
-  input.addEventListener("input", renderHeader);
+document.querySelectorAll("[data-role]").forEach((button) => {
+  button.addEventListener("click", () => setRole(button.dataset.role));
+});
+el.findTeachingButton.addEventListener("click", selectTeaching);
+el.professorName.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") selectTeaching();
+});
+document.querySelectorAll("[data-view]").forEach((button) => {
+  button.addEventListener("click", () => {
+    activeView = button.dataset.view;
+    setPressed("view", activeView);
+    el.weekView.hidden = activeView !== "week";
+    el.printArea.hidden = activeView !== "overview";
+  });
+});
+el.previousWeek.addEventListener("click", () => {
+  activeWeek = addDays(activeWeek, -7);
+  renderWeek();
+});
+el.nextWeek.addEventListener("click", () => {
+  activeWeek = addDays(activeWeek, 7);
+  renderWeek();
 });
 
-el.addManualButton.addEventListener("click", addManualCourse);
-el.parseTextButton.addEventListener("click", () => importParsedText(el.rawText.value));
+el.manualForm.addEventListener("submit", addManualCourse);
+[el.manualStart, el.manualEnd].forEach((input) => {
+  input.addEventListener("input", () => el.manualEnd.setCustomValidity(""));
+});
+el.parseTextButton.addEventListener("click", () => importCourses(parseTimetableText(el.rawText.value), el.rawText.value));
 el.sampleButton.addEventListener("click", () => {
   el.rawText.value = sampleTimetableText;
-  el.fileStatus.textContent = "Sample timetable loaded";
-  importParsedText(sampleTimetableText);
+  el.fileStatus.textContent = "Sample timetable";
+  importCourses(parseTimetableText(sampleTimetableText).map((course) => ({ ...course, selected: true })), sampleTimetableText);
 });
 el.courseSearch.addEventListener("input", () => {
   currentSearch = normalizeForMatch(el.courseSearch.value);
-  renderCourseList();
+  renderCourseList(getConflicts(getSelectedCourses()));
 });
-el.selectAllButton.addEventListener("click", () => {
-  courses = courses.map((course) => matchesSearch(course) ? { ...course, selected: true } : course);
-  render();
-});
-el.clearSelectionButton.addEventListener("click", () => {
-  courses = courses.map((course) => matchesSearch(course) ? { ...course, selected: false } : course);
-  render();
+el.groupFilter.addEventListener("change", () => renderCourseList(getConflicts(getSelectedCourses())));
+[[el.selectAllButton, true], [el.clearSelectionButton, false]].forEach(([button, selected]) => {
+  button.addEventListener("click", () => {
+    courses = courses.map((course) => isVisible(course) ? { ...course, selected } : course);
+    statusMessage = "";
+    render();
+  });
 });
 el.printButton.addEventListener("click", () => window.print());
 el.icsButton.addEventListener("click", downloadIcs);
-el.sourceFile.addEventListener("change", (event) => {
-  const [file] = event.target.files;
-  if (file) handleFileUpload(file);
+[[el.sourceFile, handleFileUpload], [el.semesterPlanFile, handleSemesterPlanUpload]].forEach(([input, handler]) => {
+  input.addEventListener("change", () => {
+    const [file] = input.files;
+    if (file) handler(file);
+    input.value = "";
+  });
 });
-el.semesterPlanFile.addEventListener("change", (event) => {
-  const [file] = event.target.files;
-  if (file) handleSemesterPlanUpload(file);
+["dragover", "dragleave", "drop"].forEach((type) => {
+  el.uploadZone.addEventListener(type, (event) => {
+    event.preventDefault();
+    el.uploadZone.classList.toggle("dragging", type === "dragover");
+    const file = type === "drop" && event.dataTransfer.files[0];
+    if (file) handleFileUpload(file);
+  });
 });
 el.tourLauncher.addEventListener("click", () => startTour(true));
 el.tourNextButton.addEventListener("click", () => {
@@ -1162,5 +1457,8 @@ window.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && el.tourOverlay.classList.contains("active")) finishTour();
 });
 
+el.datesSource.href = HSRW_DATES_URL;
+el.datesChecked.textContent = `checked ${formatDate(HSRW_DATES_CHECKED)}`;
+setSemester(semester.id);
 render();
 setTimeout(() => startTour(), 700);

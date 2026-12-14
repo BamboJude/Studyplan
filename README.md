@@ -1,6 +1,6 @@
 # HSRW Timetable Studio
 
-HSRW Timetable Studio is a small web app that turns a lecture timetable into a personal semester plan. It lets a student upload a timetable PDF, choose the courses they actually want to attend, print a clean timetable, and download a calendar file that works with Google Calendar, Apple Calendar, and iPhone Calendar.
+HSRW Timetable Studio is a small web app that turns a lecture timetable into a personal semester plan. It lets students and professors upload a timetable PDF, choose the courses they attend or teach, print a clean timetable, and download a calendar file that works with Google Calendar, Apple Calendar, and iPhone Calendar.
 
 Live website: [https://plankton-app-ilvnc.ondigitalocean.app](https://plankton-app-ilvnc.ondigitalocean.app)
 
@@ -27,6 +27,11 @@ Instead of writing everything down, the student can:
 
 ## What It Does
 
+- Works for students and professors. Professors enter their surname to select all their teaching at once.
+- Keeps every class inside the six-month semester (1 March to 31 August, or 1 September to the end of February), so nothing repeats forever.
+- Uses the official HSRW lecture periods and skips lecture-free days such as the Christmas break.
+- Recognises the semester from the timetable, including late starts, fortnightly courses, block courses and Saturdays.
+- Shows the timetable week by week, with light and dark appearance.
 - Reads timetable PDFs directly in the browser.
 - Extracts course names, times, weekdays, rooms, and professors where possible.
 - Shows courses as selectable cards.
@@ -45,14 +50,13 @@ Instead of writing everything down, the student can:
 
 ## How To Use It
 
-1. Open the app in a browser.
-2. Click **Upload timetable PDF** and choose the official lecture timetable.
-3. Wait for the extracted text and course cards.
-4. Select the courses you want in your personal timetable.
-5. Edit any course card or add a manual course if something was not read correctly.
-6. Click **Print / Save PDF** to save or print the timetable.
-7. Click **Download Calendar** to get the `.ics` file.
-8. Import the `.ics` file into your phone or computer calendar.
+1. Open the app and choose **Student** or **Professor**.
+2. Add the official lecture timetable PDF.
+3. Check the semester and the first and last day of classes.
+4. Select your courses. Professors can enter their surname and click **Select my teaching**.
+5. Edit a course, or add one by hand, if something was not read correctly.
+6. Click **Print** to print the timetable or save it as a PDF.
+7. Click **Download calendar** and import the `.ics` file into your calendar.
 
 The semester plan upload is optional. It is only used to help suggest likely subjects. The real calendar times still come from the lecture timetable.
 
@@ -101,7 +105,9 @@ flowchart LR
 studyplan/
 ├── index.html                  # Main page structure
 ├── styles.css                  # App layout, timetable design, print styles, tour styles
-├── app.js                      # PDF reading, parsing, rendering, and calendar generation
+├── semester.js                 # Semester dates, breaks, and the real dates of each course
+├── pdf-layout.js               # Column-based reader for HSRW timetable PDFs
+├── app.js                      # Text parsing, rendering, and calendar generation
 ├── assets/
 │   ├── pdf.min.js              # Local PDF.js bundle
 │   ├── pdf.worker.min.js       # PDF.js worker
@@ -109,6 +115,10 @@ studyplan/
 ├── LICENSE
 └── README.md
 ```
+
+## Updating The Semester Dates
+
+Lecture periods and breaks are stored in `officialTerms` in `semester.js`. They were copied from the [official HSRW page](https://www.hochschule-rhein-waal.de/en/study/during-your-studies/semester-dates-and-deadlines) on 14 December 2026 and cover summer 2026 to winter 2027/28. Add a new entry when the university publishes the next semester, and update `HSRW_DATES_CHECKED`. Semesters without an entry still end after six months, but breaks are not skipped.
 
 ## Why The Calendar Export Matters
 

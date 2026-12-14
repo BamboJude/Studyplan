@@ -2,164 +2,212 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <meta name="description" content="Turn the HSRW lecture timetable into a personal semester calendar for students and professors.">
     <title>HSRW Timetable Studio</title>
-    <link rel="stylesheet" href="styles.css?v=20260420-2">
+    <link rel="stylesheet" href="styles.css?v=20261214">
   </head>
   <body>
-    <button class="tour-launcher" id="tourLauncher" type="button">How to use</button>
-    <main class="app-shell">
-      <section class="intro-band">
-        <div class="intro-copy">
-          <p class="eyebrow">HSRW timetable builder</p>
-          <h1>Build a semester plan that prints cleanly and imports into your calendar.</h1>
-          <p>
-            Upload the lecture timetable first so the app can find times, rooms, and lecturers.
-            Add a semester plan only when you want help spotting the right subjects.
-          </p>
+    <header class="top-bar">
+      <div class="top-bar-inner">
+        <span class="brand">Timetable Studio</span>
+        <button class="text-button" id="tourLauncher" type="button">How to use</button>
+      </div>
+    </header>
+
+    <main class="page">
+      <section class="intro">
+        <h1>Your semester, in your calendar.</h1>
+        <p id="introText">Upload the HSRW lecture timetable, pick your courses, and add them to your phone.</p>
+        <div class="segmented" role="group" aria-label="I am a">
+          <button type="button" data-role="student" aria-pressed="true">Student</button>
+          <button type="button" data-role="professor" aria-pressed="false">Professor</button>
         </div>
-        <img
-          class="sample-image"
-          src="assets/semester-plan-example.png"
-          alt="Example semester plan table"
-        >
       </section>
 
-      <section class="workspace" aria-label="Timetable builder">
-        <aside class="control-panel">
-          <div class="panel-section">
-            <h2>1. Lecture Timetable</h2>
-            <label class="upload-zone" for="sourceFile">
-              <span>Upload timetable PDF</span>
-              <small id="fileStatus">Required for calendar generation. It should contain course times, halls, and professors.</small>
-            </label>
-            <input id="sourceFile" type="file" accept=".pdf,.txt,.csv,.json,application/pdf,text/plain,text/csv,application/json">
-            <textarea id="rawText" rows="8" placeholder="Or paste copied lecture timetable text here..."></textarea>
-            <button class="secondary-button" id="parseTextButton" type="button">Read Timetable Text</button>
-            <button class="secondary-button" id="sampleButton" type="button">Try Sample Timetable</button>
-            <div id="importSummary" class="import-summary" aria-live="polite"></div>
-          </div>
+      <div class="setup">
+        <section class="card" aria-labelledby="uploadHeading">
+          <h2 id="uploadHeading">Lecture timetable</h2>
+          <input class="file-input" id="sourceFile" type="file" accept=".pdf,.txt,.csv,application/pdf,text/plain,text/csv">
+          <label class="upload-zone" for="sourceFile">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5V4m0 0L7.5 8.5M12 4l4.5 4.5M4.5 14.5v3a2.5 2.5 0 0 0 2.5 2.5h10a2.5 2.5 0 0 0 2.5-2.5v-3"/></svg>
+            <span>Choose the timetable PDF</span>
+            <small id="fileStatus">or drop it here</small>
+          </label>
+          <p id="importSummary" class="note" aria-live="polite"></p>
 
-          <div class="panel-section info-section">
-            <h2>Privacy</h2>
-            <p>Your timetable is read in this browser. The app does not need an account, and the file is not uploaded to a database.</p>
-          </div>
-
-          <div class="panel-section">
-            <h2>2. Semester Plan</h2>
-            <label class="upload-zone optional-upload" for="semesterPlanFile">
-              <span>Optional course plan</span>
-              <small id="semesterPlanStatus">Use this to suggest likely subjects. Calendar times still come from the lecture timetable.</small>
-            </label>
-            <input id="semesterPlanFile" type="file" accept=".pdf,.txt,.csv,.json,.png,.jpg,.jpeg,application/pdf,text/plain,text/csv,application/json,image/png,image/jpeg">
-          </div>
-
-          <div class="panel-section">
-            <h2>3. Semester Details</h2>
+          <div id="professorTools" class="professor-tools" hidden>
             <label>
-              Student name
-              <input id="studentName" type="text" value="HSRW Student">
+              Your surname
+              <input id="professorName" type="text" list="professorList" autocomplete="family-name" placeholder="As printed in the timetable">
             </label>
-            <label>
-              Programme
-              <input id="programmeName" type="text" value="Information Engineering and Computer Sciences">
-            </label>
-            <label>
-              Semester window
-              <span class="date-row">
-                <input id="semesterStart" type="date" value="2026-04-07">
-                <input id="semesterEnd" type="date" value="2026-07-17">
-              </span>
-            </label>
+            <datalist id="professorList"></datalist>
+            <button class="button secondary" id="findTeachingButton" type="button">Select my teaching</button>
           </div>
 
-          <div class="panel-section">
-            <h2>4. Manual Course</h2>
-            <div class="manual-grid">
-              <input id="manualTitle" type="text" placeholder="Course name">
-              <input id="manualProfessor" type="text" placeholder="Professor">
-              <input id="manualRoom" type="text" placeholder="Hall / room">
+          <details id="pasteDetails">
+            <summary>Paste text instead</summary>
+            <textarea id="rawText" rows="7" aria-label="Timetable text" placeholder="Paste copied timetable text, including weekdays and times"></textarea>
+            <button class="button secondary" id="parseTextButton" type="button">Read text</button>
+          </details>
+          <details id="planDetails" class="student-only">
+            <summary>Match with my study plan</summary>
+            <p class="note">Optional. Courses named in your study plan are marked as suggested.</p>
+            <input class="file-input" id="semesterPlanFile" type="file" accept=".pdf,.txt,.csv,application/pdf,text/plain,text/csv">
+            <label class="button secondary" for="semesterPlanFile">Choose study plan</label>
+            <p id="semesterPlanStatus" class="note" aria-live="polite"></p>
+          </details>
+          <button class="text-button" id="sampleButton" type="button">Try a sample timetable</button>
+          <p class="note">Your files are read on this device and never uploaded.</p>
+        </section>
+
+        <section class="card" id="semesterCard" aria-labelledby="semesterHeading">
+          <h2 id="semesterHeading">Semester</h2>
+          <label>
+            <span class="visually-hidden">Choose a semester</span>
+            <select id="semesterSelect" class="semester-select"></select>
+          </label>
+          <div class="progress" aria-hidden="true"><span id="semesterProgress"></span></div>
+          <p id="semesterSpan" class="note"></p>
+
+          <div id="periodControl" class="segmented full" role="group" aria-label="Classes repeat during">
+            <button type="button" data-period="lectures">Lecture period</button>
+            <button type="button" data-period="semester">Full six months</button>
+          </div>
+          <div class="date-row">
+            <label>
+              First day
+              <input id="semesterStart" type="date">
+            </label>
+            <label>
+              Last day
+              <input id="semesterEnd" type="date">
+            </label>
+          </div>
+          <p id="periodNote" class="note"></p>
+          <dl id="keyDates" class="key-dates"></dl>
+          <p class="note"><a id="datesSource" target="_blank" rel="noopener">Official HSRW dates</a>, <span id="datesChecked"></span>. Exam dates vary by faculty.</p>
+        </section>
+      </div>
+
+      <section id="coursesSection" aria-labelledby="coursesHeading">
+        <div class="section-head">
+          <div>
+            <h2 id="coursesHeading">Courses</h2>
+            <p id="courseStats" class="note">No timetable loaded yet.</p>
+          </div>
+          <div class="section-actions">
+            <button class="text-button" id="selectAllButton" type="button">Select all</button>
+            <button class="text-button" id="clearSelectionButton" type="button">Clear</button>
+          </div>
+        </div>
+        <div class="filters">
+          <input id="courseSearch" type="search" aria-label="Search courses" placeholder="Search by course, professor or room">
+          <select id="groupFilter" aria-label="Show study semester" hidden></select>
+        </div>
+        <div id="courseList" class="course-list"></div>
+        <details class="card manual">
+          <summary>Add a course by hand</summary>
+          <form id="manualForm" class="manual-grid">
+            <label class="wide">Course name <input id="manualTitle" type="text" required></label>
+            <label>Professor <input id="manualProfessor" type="text"></label>
+            <label>Room <input id="manualRoom" type="text"></label>
+            <label>Day
               <select id="manualDay">
                 <option value="MO">Monday</option>
                 <option value="TU">Tuesday</option>
                 <option value="WE">Wednesday</option>
                 <option value="TH">Thursday</option>
                 <option value="FR">Friday</option>
+                <option value="SA">Saturday</option>
               </select>
-              <input id="manualStart" type="time" value="08:15">
-              <input id="manualEnd" type="time" value="11:30">
+            </label>
+            <div class="date-row">
+              <label>Starts <input id="manualStart" type="time" value="08:15" required></label>
+              <label>Ends <input id="manualEnd" type="time" value="11:30" required></label>
             </div>
-            <button class="secondary-button" id="addManualButton" type="button">Add Course</button>
-          </div>
-
-          <details class="panel-section calendar-help">
-            <summary>Calendar import guide</summary>
-            <ol>
-              <li>Download the `.ics` file after selecting your courses.</li>
-              <li>On iPhone or Mac, open the file and add it to Apple Calendar.</li>
-              <li>In Google Calendar, use Settings, Import & export, then Import.</li>
-              <li>Check the first week once, then turn on reminders in your calendar app.</li>
-            </ol>
-          </details>
-        </aside>
-
-        <section class="planner-panel">
-          <div class="toolbar">
-            <div>
-              <p class="eyebrow">Course selection</p>
-              <h2>Choose this semester’s courses</h2>
-              <p id="courseStats" class="toolbar-note">No timetable loaded yet.</p>
-            </div>
-            <div class="actions">
-              <button class="secondary-action" id="selectAllButton" type="button">Select All</button>
-              <button class="secondary-action" id="clearSelectionButton" type="button">Clear</button>
-              <button id="printButton" type="button">Print / Save PDF</button>
-              <button id="icsButton" type="button">Download Calendar</button>
-            </div>
-          </div>
-
-          <label class="search-box">
-            Search courses, professors, rooms
-            <input id="courseSearch" type="search" placeholder="Machine Learning, Prof., PC-Pool...">
-          </label>
-          <div id="courseList" class="course-list" aria-live="polite"></div>
-          <section id="conflictPanel" class="conflict-panel" aria-live="polite"></section>
-
-          <article id="printArea" class="print-area">
-            <header class="print-header">
-              <div>
-                <p class="eyebrow">Personal timetable</p>
-                <h2 id="printTitle">HSRW Student</h2>
-                <p id="printSubtitle">Information Engineering and Computer Sciences</p>
-              </div>
-              <p id="printDates">07 Apr 2026 - 17 Jul 2026</p>
-            </header>
-
-            <div class="timetable-table-wrap" id="calendarGrid"></div>
-            <section class="agenda">
-              <h2>Block-course details</h2>
-              <div id="agendaList"></div>
-            </section>
-          </article>
-        </section>
+            <button class="button secondary wide" type="submit">Add course</button>
+          </form>
+        </details>
       </section>
+
+      <section aria-labelledby="timetableHeading" class="timetable-section">
+        <div class="section-head">
+          <h2 id="timetableHeading">Timetable</h2>
+          <div class="segmented" role="group" aria-label="Timetable view">
+            <button type="button" data-view="week" aria-pressed="true">Week</button>
+            <button type="button" data-view="overview" aria-pressed="false">Overview</button>
+          </div>
+        </div>
+        <section id="conflictPanel" class="conflict-panel" aria-live="polite"></section>
+        <div id="weekView" class="card week-card">
+          <div class="week-nav">
+            <div>
+              <h3 id="weekTitle"></h3>
+              <p id="weekSubtitle" class="note"></p>
+            </div>
+            <div class="week-buttons">
+              <button class="icon-button" id="previousWeek" type="button" aria-label="Previous week"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button>
+              <button class="icon-button" id="nextWeek" type="button" aria-label="Next week"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>
+            </div>
+          </div>
+          <div id="weekGrid"></div>
+        </div>
+
+        <article id="printArea" class="card print-area" hidden>
+          <div class="print-fields">
+            <label>Name on the printout <input id="studentName" type="text" autocomplete="name" placeholder="Optional"></label>
+            <label><span id="programmeLabel">Programme</span> <input id="programmeName" type="text" placeholder="Optional"></label>
+          </div>
+          <header class="print-header">
+            <div>
+              <h2 id="printTitle"></h2>
+              <p id="printSubtitle"></p>
+            </div>
+            <p id="printDates"></p>
+          </header>
+          <div class="timetable-table-wrap" id="calendarGrid"></div>
+          <section class="agenda" id="agendaList"></section>
+        </article>
+      </section>
+
+      <details class="card calendar-help">
+        <summary>How to add the file to your calendar</summary>
+        <ul>
+          <li><strong>iPhone, iPad or Mac:</strong> open the downloaded file and choose Add All.</li>
+          <li><strong>Google Calendar:</strong> on a computer, open Settings, then Import &amp; export, and choose the file.</li>
+          <li><strong>Outlook:</strong> choose Add calendar, then Upload from file.</li>
+        </ul>
+        <p class="note">Import into a new, separate calendar. If your plans change, you can delete that calendar and import a fresh file without duplicates.</p>
+      </details>
     </main>
+
+    <div class="action-bar" id="actionBar" hidden>
+      <p id="actionStatus" aria-live="polite"></p>
+      <div>
+        <button class="button secondary" id="printButton" type="button">Print</button>
+        <button class="button" id="icsButton" type="button">Download calendar</button>
+      </div>
+    </div>
 
     <div class="tour-overlay" id="tourOverlay" aria-hidden="true">
       <div class="tour-scrim" data-tour-close></div>
       <section class="tour-card" id="tourCard" role="dialog" aria-modal="true" aria-labelledby="tourTitle" tabindex="-1">
-        <p class="eyebrow" id="tourProgress">Step 1 of 5</p>
-        <h2 id="tourTitle">Upload your lecture timetable</h2>
-        <p id="tourBody">Start with the official lecture timetable PDF. This is the file that contains times, rooms, and professors.</p>
+        <p class="note" id="tourProgress"></p>
+        <h2 id="tourTitle"></h2>
+        <p id="tourBody"></p>
         <div class="tour-actions">
-          <button class="secondary-action" id="tourSkipButton" type="button">Skip</button>
-          <button class="secondary-action" id="tourBackButton" type="button">Back</button>
-          <button id="tourNextButton" type="button">Next</button>
+          <button class="text-button" id="tourSkipButton" type="button">Skip</button>
+          <button class="button secondary" id="tourBackButton" type="button">Back</button>
+          <button class="button" id="tourNextButton" type="button">Next</button>
         </div>
       </section>
     </div>
 
     <script src="assets/pdf.min.js?v=3.11.174"></script>
-    <script src="app.js?v=20260420-2" defer></script>
+    <script src="semester.js?v=20261214" defer></script>
+    <script src="pdf-layout.js?v=20261214" defer></script>
+    <script src="app.js?v=20261214" defer></script>
   </body>
 </html>
