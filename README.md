@@ -34,6 +34,7 @@ Instead of writing everything down, the student can:
 - Uses the official HSRW lecture periods and skips lecture-free days such as the Christmas break.
 - Recognises the semester from the timetable, including late starts, fortnightly courses, block courses and Saturdays.
 - Shows the timetable week by week, with light and dark appearance.
+- Exports class times in German time, and guides Android users to Google Calendar.
 - Reads timetable PDFs directly in the browser.
 - Extracts course names, times, weekdays, rooms, and professors where possible.
 - Shows courses as selectable cards.

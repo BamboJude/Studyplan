@@ -34,6 +34,30 @@ let activeView = "week";
 let activeWeek = "";
 let statusMessage = "";
 
+// Android phones are guided to Google Calendar only.
+const isAndroid = /Android/i.test(navigator.userAgent);
+
+// Class times are always German time, wherever the calendar is opened.
+const berlinTimeZone = [
+  "BEGIN:VTIMEZONE",
+  "TZID:Europe/Berlin",
+  "BEGIN:DAYLIGHT",
+  "TZOFFSETFROM:+0100",
+  "TZOFFSETTO:+0200",
+  "TZNAME:CEST",
+  "DTSTART:19700329T020000",
+  "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU",
+  "END:DAYLIGHT",
+  "BEGIN:STANDARD",
+  "TZOFFSETFROM:+0200",
+  "TZOFFSETTO:+0100",
+  "TZNAME:CET",
+  "DTSTART:19701025T030000",
+  "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU",
+  "END:STANDARD",
+  "END:VTIMEZONE",
+];
+
 const sampleTimetableText = `Information Engineering and Computer Sciences Sample
 
 Monday
@@ -108,7 +132,9 @@ const tourSteps = [
   {
     target: () => el.icsButton,
     title: "Add it to your calendar",
-    body: "Download the calendar file and open it in Apple Calendar, Google Calendar or Outlook.",
+    body: isAndroid
+      ? "Download the calendar file and import it into Google Calendar. The steps are at the bottom of the page."
+      : "Download the calendar file and open it in Apple Calendar, Google Calendar or Outlook.",
   },
 ];
 
@@ -164,6 +190,7 @@ const el = {
   printTitle: document.querySelector("#printTitle"),
   printSubtitle: document.querySelector("#printSubtitle"),
   printDates: document.querySelector("#printDates"),
+  calendarHelp: document.querySelector("#calendarHelp"),
   calendarGrid: document.querySelector("#calendarGrid"),
   agendaList: document.querySelector("#agendaList"),
   actionBar: document.querySelector("#actionBar"),
@@ -1104,6 +1131,7 @@ function downloadIcs() {
     "PRODID:-//HSRW Timetable Studio//Semester Planner//EN",
     "CALSCALE:GREGORIAN",
     `X-WR-CALNAME:${escapeIcs(`HSRW ${semester.label}`)}`,
+    ...berlinTimeZone,
     ...events.flat(),
     "END:VCALENDAR",
     "",
@@ -1112,6 +1140,10 @@ function downloadIcs() {
   const skipped = getSelectedCourses().length - exported;
   statusMessage = `Calendar downloaded with ${exported} course${exported === 1 ? "" : "s"}.${skipped ? ` ${skipped} left out because no valid date or time is set.` : ""}`;
   renderStats();
+  if (isAndroid) {
+    el.calendarHelp.open = true;
+    el.calendarHelp.scrollIntoView({ block: "center" });
+  }
 }
 
 function courseToEvents(course, range) {
@@ -1124,8 +1156,8 @@ function courseToEvents(course, range) {
       "BEGIN:VEVENT",
       `UID:${course.id}-${index}@hsrw-timetable.local`,
       `DTSTAMP:${toUtcStamp(new Date())}`,
-      `DTSTART:${toIcsDateTime(date, course.start)}`,
-      `DTEND:${toIcsDateTime(date, course.end)}`,
+      `DTSTART;TZID=Europe/Berlin:${toIcsDateTime(date, course.start)}`,
+      `DTEND;TZID=Europe/Berlin:${toIcsDateTime(date, course.end)}`,
       `SUMMARY:${escapeIcs(course.code ? `${course.code} ${course.title}` : course.title)}`,
       `LOCATION:${escapeIcs(formatLocation(course))}`,
       `DESCRIPTION:${escapeIcs([course.professor, course.type].filter(Boolean).join(" · "))}`,
@@ -1133,9 +1165,9 @@ function courseToEvents(course, range) {
     if (recurring) {
       const last = occurrences[occurrences.length - 1];
       const step = 7 * (course.interval || 1);
-      lines.push(`RRULE:FREQ=WEEKLY;INTERVAL=${course.interval || 1};UNTIL=${toIcsDate(last)}T235959`);
+      lines.push(`RRULE:FREQ=WEEKLY;INTERVAL=${course.interval || 1};UNTIL=${toIcsDate(last)}T235959Z`);
       for (let day = date; day < last; day = addDays(day, step)) {
-        if (!occurrences.includes(day)) lines.push(`EXDATE:${toIcsDateTime(day, course.start)}`);
+        if (!occurrences.includes(day)) lines.push(`EXDATE;TZID=Europe/Berlin:${toIcsDateTime(day, course.start)}`);
       }
     }
     lines.push("END:VEVENT");
@@ -1457,6 +1489,10 @@ window.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && el.tourOverlay.classList.contains("active")) finishTour();
 });
 
+if (isAndroid) {
+  document.querySelectorAll("[data-not-android]").forEach((item) => { item.hidden = true; });
+  el.icsButton.textContent = "Get Google Calendar file";
+}
 el.datesSource.href = HSRW_DATES_URL;
 el.datesChecked.textContent = `checked ${formatDate(HSRW_DATES_CHECKED)}`;
 setSemester(semester.id);

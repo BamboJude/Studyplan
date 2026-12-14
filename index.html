@@ -8,7 +8,7 @@
     <title>HSRW Timetable Studio</title>
     <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-    <link rel="stylesheet" href="styles.css?v=20261214-2">
+    <link rel="stylesheet" href="styles.css?v=20261214-3">
   </head>
   <body>
     <header class="top-bar">
@@ -174,12 +174,12 @@
         </article>
       </section>
 
-      <details class="card calendar-help">
+      <details class="card calendar-help" id="calendarHelp">
         <summary>How to add the file to your calendar</summary>
         <ul>
-          <li><strong>iPhone, iPad or Mac:</strong> open the downloaded file and choose Add All.</li>
-          <li><strong>Google Calendar:</strong> on a computer, open Settings, then Import &amp; export, and choose the file.</li>
-          <li><strong>Outlook:</strong> choose Add calendar, then Upload from file.</li>
+          <li data-not-android><strong>iPhone, iPad or Mac:</strong> open the downloaded file and choose Add All.</li>
+          <li><strong>Android (Google Calendar):</strong> the phone app cannot import files, so do this once on a computer. Download the file there, or send it to yourself. Open <a href="https://calendar.google.com/calendar/r/settings/export" target="_blank" rel="noopener">Google Calendar import</a>, choose the file, and click Import. Your classes then sync to the Google Calendar app on your phone if both use the same Google account.</li>
+          <li data-not-android><strong>Outlook:</strong> choose Add calendar, then Upload from file.</li>
         </ul>
         <p class="note">Import into a new, separate calendar. If your plans change, you can delete that calendar and import a fresh file without duplicates.</p>
       </details>
@@ -208,8 +208,8 @@
     </div>
 
     <script src="assets/pdf.min.js?v=3.11.174"></script>
-    <script src="semester.js?v=20261214" defer></script>
-    <script src="pdf-layout.js?v=20261214" defer></script>
-    <script src="app.js?v=20261214" defer></script>
+    <script src="semester.js?v=20261214-3" defer></script>
+    <script src="pdf-layout.js?v=20261214-3" defer></script>
+    <script src="app.js?v=20261214-3" defer></script>
   </body>
 </html>
