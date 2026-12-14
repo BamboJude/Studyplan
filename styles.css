@@ -918,6 +918,21 @@ dialog p {
   margin-top: 20px;
 }
 
+.qr-code {
+  width: min(360px, 100%);
+  margin: 18px auto 0;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.qr-code svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  fill: #000;
+  stroke: none;
+}
+
 /* Guided tour */
 
 .tour-overlay {
@@ -980,6 +995,10 @@ dialog p {
 }
 
 @media (max-width: 800px) {
+  #phoneButton {
+    display: none;
+  }
+
   .page {
     gap: 40px;
     padding: 36px 16px 200px;

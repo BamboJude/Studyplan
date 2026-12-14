@@ -1,6 +1,12 @@
 // English text is the key, so the page still reads well if a translation is missing.
 const german = {
   "How to use": "So geht’s",
+  "Use on phone": "Auf dem Handy",
+  "Use on your phone": "Auf dem Handy nutzen",
+  "QR code for this page": "QR-Code für diese Seite",
+  "Scan this code with your phone’s camera to open the app.": "Diesen Code mit der Handykamera scannen, um die App zu öffnen.",
+  "Scan this code with your phone’s camera. Your selection comes along: {items}.": "Diesen Code mit der Handykamera scannen. Die Auswahl wird übernommen: {items}.",
+  "Scan this code with your phone’s camera to open the app. Your selection is too large for a QR code, so use Share to send it to your phone.": "Diesen Code mit der Handykamera scannen, um die App zu öffnen. Die Auswahl ist zu groß für einen QR-Code und lässt sich mit „Teilen“ ans Handy schicken.",
   "Your semester, in your calendar.": "Dein Semester in deinem Kalender.",
   "Upload the HSRW lecture timetable, pick your courses, and add them to your phone.": "Lade den HSRW-Stundenplan hoch, wähle deine Kurse und übernimm sie auf dein Handy.",
   "Upload the HSRW lecture timetable, enter your surname, and add your teaching to your calendar.": "Laden Sie den HSRW-Stundenplan hoch, geben Sie Ihren Nachnamen ein und übernehmen Sie Ihre Lehre in den Kalender.",

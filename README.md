@@ -38,6 +38,7 @@ Instead of writing everything down, the student can:
 - Adds reminders before each class and exam.
 - Remembers courses and exams in the browser, with a button to delete them.
 - Shares a timetable by link. The data is inside the link itself and is not stored on a server.
+- Shows a QR code that opens the app on a phone with the selected courses.
 - Works in English and German.
 - Exports class times in German time, and guides Android users to Google Calendar.
 - Reads timetable PDFs directly in the browser.
@@ -122,6 +123,7 @@ studyplan/
 ├── assets/
 │   ├── logo.svg                # App logo and browser tab icon
 │   ├── apple-touch-icon.png    # iPhone home screen icon
+│   ├── qrcode.js               # QR code generator by Kazuhiko Arase (MIT licence)
 │   ├── pdf.min.js              # Local PDF.js bundle
 │   ├── pdf.worker.min.js       # PDF.js worker
 │   └── semester-plan-example.png

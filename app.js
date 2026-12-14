@@ -144,6 +144,10 @@ const tourSteps = [
 ];
 
 const el = {
+  phoneButton: document.querySelector("#phoneButton"),
+  phoneDialog: document.querySelector("#phoneDialog"),
+  phoneText: document.querySelector("#phoneText"),
+  phoneCode: document.querySelector("#phoneCode"),
   languageButton: document.querySelector("#languageButton"),
   resetButton: document.querySelector("#resetButton"),
   examsSection: document.querySelector("#examsSection"),
@@ -1442,7 +1446,16 @@ async function addToGoogle() {
   }
 }
 
-async function shareTimetable() {
+const SITE_URL = "https://plankton-app-ilvnc.ondigitalocean.app/";
+// Longer links make a QR code too dense for many phone cameras.
+const MAX_QR_LENGTH = 1100;
+
+// A copy opened from disk has no address a phone or friend could reach.
+function getPageUrl() {
+  return location.protocol === "file:" ? SITE_URL : location.href.split("#")[0];
+}
+
+async function createShareLink() {
   // Names typed into the page are never part of the link.
   const state = {
     courses: getSelectedCourses().map(({ id, editing, suggested, ...course }) => course),
@@ -1451,9 +1464,37 @@ async function shareTimetable() {
     start: el.semesterStart.value,
     end: el.semesterEnd.value,
   };
+  return `${getPageUrl()}#t=${await encodeShare(state)}`;
+}
+
+async function openPhoneDialog() {
+  const selectedCourses = getSelectedCourses().length;
+  const selectedExams = getSelectedExams().length;
+  const items = describeItems(selectedCourses, selectedExams);
+  let link = getPageUrl();
+  let message = t("Scan this code with your phone’s camera to open the app.");
+  if (selectedCourses || selectedExams) {
+    const shared = await createShareLink().catch(() => "");
+    if (shared && shared.length <= MAX_QR_LENGTH) {
+      link = shared;
+      message = t("Scan this code with your phone’s camera. Your selection comes along: {items}.", { items });
+    } else {
+      message = t("Scan this code with your phone’s camera to open the app. Your selection is too large for a QR code, so use Share to send it to your phone.");
+    }
+  }
+  // The code is drawn here, so the timetable is not sent to a QR service.
+  const code = qrcode(0, link.length > 300 ? "L" : "M");
+  code.addData(link);
+  code.make();
+  el.phoneCode.innerHTML = code.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+  el.phoneText.textContent = message;
+  el.phoneDialog.showModal();
+}
+
+async function shareTimetable() {
   let link;
   try {
-    link = `${location.href.split("#")[0]}#t=${await encodeShare(state)}`;
+    link = await createShareLink();
   } catch (error) {
     console.error(error);
     statusMessage = () => t("This link could not be created. Try a newer browser.");
@@ -1819,6 +1860,7 @@ el.examList.addEventListener("change", (event) => {
   renderKeepingFocus(`[data-exam="${exam.id}"]`);
 });
 el.shareButton.addEventListener("click", shareTimetable);
+el.phoneButton.addEventListener("click", openPhoneDialog);
 el.googleButton.addEventListener("click", openGoogleDialog);
 el.googleContinue.addEventListener("click", addToGoogle);
 el.googleCancel.addEventListener("click", () => el.googleDialog.close());
