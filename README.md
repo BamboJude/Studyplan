@@ -34,6 +34,11 @@ Instead of writing everything down, the student can:
 - Uses the official HSRW lecture periods and skips lecture-free days such as the Christmas break.
 - Recognises the semester from the timetable, including late starts, fortnightly courses, block courses and Saturdays.
 - Shows the timetable week by week, with light and dark appearance.
+- Reads the HSRW exam plan PDF, selects the exams that match the chosen courses, and puts them in the same calendar.
+- Adds reminders before each class and exam.
+- Remembers courses and exams in the browser, with a button to delete them.
+- Shares a timetable by link. The data is inside the link itself and is not stored on a server.
+- Works in English and German.
 - Exports class times in German time, and guides Android users to Google Calendar.
 - Reads timetable PDFs directly in the browser.
 - Extracts course names, times, weekdays, rooms, and professors where possible.
@@ -110,6 +115,9 @@ studyplan/
 ├── styles.css                  # App layout, timetable design, print styles, tour styles
 ├── semester.js                 # Semester dates, breaks, and the real dates of each course
 ├── pdf-layout.js               # Column-based reader for HSRW timetable PDFs
+├── storage.js                  # Saving in the browser, and checking shared links
+├── i18n.js                     # German translation
+├── google-calendar.js          # Optional direct connection to Google Calendar
 ├── app.js                      # Text parsing, rendering, and calendar generation
 ├── assets/
 │   ├── logo.svg                # App logo and browser tab icon
@@ -124,6 +132,16 @@ studyplan/
 ## Updating The Semester Dates
 
 Lecture periods and breaks are stored in `officialTerms` in `semester.js`. They were copied from the [official HSRW page](https://www.hochschule-rhein-waal.de/en/study/during-your-studies/semester-dates-and-deadlines) on 14 December 2026 and cover summer 2026 to winter 2027/28. Add a new entry when the university publishes the next semester, and update `HSRW_DATES_CHECKED`. Semesters without an entry still end after six months, but breaks are not skipped.
+
+## Turning On "Add To Google Calendar"
+
+The direct Google Calendar button is built in but hidden until the site has its own Google client ID.
+
+1. Create a project at [console.cloud.google.com](https://console.cloud.google.com) and enable the **Google Calendar API**.
+2. Set up the OAuth consent screen for external users. Add only the scope `https://www.googleapis.com/auth/calendar.app.created`. It lets the app manage calendars it created, not existing ones.
+3. Create an OAuth client ID of type **Web application**. Add the site address, `https://plankton-app-ilvnc.ondigitalocean.app`, as an authorised JavaScript origin.
+4. Put the client ID in `GOOGLE_CLIENT_ID` in `google-calendar.js`. Never add a client secret.
+5. While the project is in testing mode, only listed test users (up to 100) can connect. To open it to everyone, publish the app. Google asks for verification if the console marks the scope as sensitive.
 
 ## Why The Calendar Export Matters
 
@@ -156,7 +174,6 @@ The goal is not to make every decision for the student. If courses clash, the ap
 - Cleaner conflict warnings that explain clashes without blocking the student.
 - More direct calendar instructions for iPhone, Android, Google Calendar, and Apple Calendar.
 - A nicer mobile layout for selecting many courses.
-- Saving previous selections locally in the browser.
 - More programme-specific presets for HSRW students.
 
 ## Presentation Summary

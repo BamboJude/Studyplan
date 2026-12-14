@@ -8,13 +8,16 @@
     <title>HSRW Timetable Studio</title>
     <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-    <link rel="stylesheet" href="styles.css?v=20261214-3">
+    <link rel="stylesheet" href="styles.css?v=20261214-4">
   </head>
   <body>
     <header class="top-bar">
       <div class="top-bar-inner">
-        <span class="brand"><img src="assets/logo.svg" alt="" width="28" height="28">Timetable Studio</span>
-        <button class="text-button" id="tourLauncher" type="button">How to use</button>
+        <span class="brand" data-no-translate><img src="assets/logo.svg" alt="" width="28" height="28">Timetable Studio</span>
+        <div class="top-actions">
+          <button class="text-button" id="tourLauncher" type="button">How to use</button>
+          <button class="text-button" id="languageButton" type="button" data-no-translate></button>
+        </div>
       </div>
     </header>
 
@@ -61,7 +64,8 @@
             <p id="semesterPlanStatus" class="note" aria-live="polite"></p>
           </details>
           <button class="text-button" id="sampleButton" type="button">Try a sample timetable</button>
-          <p class="note">Your files are read on this device and never uploaded.</p>
+          <p class="note">Your files are read on this device and never uploaded. Your courses are saved in this browser.</p>
+          <button class="text-button" id="resetButton" type="button" hidden>Delete saved data</button>
         </section>
 
         <section class="card" id="semesterCard" aria-labelledby="semesterHeading">
@@ -89,7 +93,7 @@
           </div>
           <p id="periodNote" class="note"></p>
           <dl id="keyDates" class="key-dates"></dl>
-          <p class="note"><a id="datesSource" target="_blank" rel="noopener">Official HSRW dates</a>, <span id="datesChecked"></span>. Exam dates vary by faculty.</p>
+          <p class="note"><a id="datesSource" target="_blank" rel="noopener">Official HSRW dates</a><span id="datesChecked"></span><span>. Exam dates vary by faculty.</span></p>
         </section>
       </div>
 
@@ -113,7 +117,7 @@
           <summary>Add a course by hand</summary>
           <form id="manualForm" class="manual-grid">
             <label class="wide">Course name <input id="manualTitle" type="text" required></label>
-            <label>Professor <input id="manualProfessor" type="text"></label>
+            <label>Lecturer <input id="manualProfessor" type="text"></label>
             <label>Room <input id="manualRoom" type="text"></label>
             <label>Day
               <select id="manualDay">
@@ -134,12 +138,36 @@
         </details>
       </section>
 
+      <section id="examsSection" aria-labelledby="examsHeading">
+        <div class="section-head">
+          <div>
+            <h2 id="examsHeading">Exams</h2>
+            <p class="note">Add your faculty’s exam plan to put your exams in the same calendar.</p>
+          </div>
+          <div>
+            <input class="file-input" id="examFile" type="file" accept=".pdf,application/pdf">
+            <label class="button secondary" for="examFile">Choose exam plan PDF</label>
+          </div>
+        </div>
+        <p id="examSummary" class="note" aria-live="polite"></p>
+        <div id="examTools" hidden>
+          <div class="filters">
+            <input id="examSearch" type="search" aria-label="Search exams" placeholder="Search by exam, number or examiner">
+            <select id="examFilter" aria-label="Show exams of"></select>
+          </div>
+          <div id="examList" class="day-courses"></div>
+        </div>
+      </section>
+
       <section aria-labelledby="timetableHeading" class="timetable-section">
         <div class="section-head">
           <h2 id="timetableHeading">Timetable</h2>
+          <div class="section-actions">
+          <button class="text-button" id="shareButton" type="button">Share</button>
           <div class="segmented" role="group" aria-label="Timetable view">
             <button type="button" data-view="week" aria-pressed="true">Week</button>
             <button type="button" data-view="overview" aria-pressed="false">Overview</button>
+          </div>
           </div>
         </div>
         <section id="conflictPanel" class="conflict-panel" aria-live="polite"></section>
@@ -188,10 +216,38 @@
     <div class="action-bar" id="actionBar" hidden>
       <p id="actionStatus" aria-live="polite"></p>
       <div>
+        <select id="reminderSelect" aria-label="Reminder">
+          <option value="0">No reminder</option>
+          <option value="10">10 min before</option>
+          <option value="15">15 min before</option>
+          <option value="30">30 min before</option>
+          <option value="60">1 hour before</option>
+        </select>
         <button class="button secondary" id="printButton" type="button">Print</button>
         <button class="button" id="icsButton" type="button">Download calendar</button>
+        <button class="button" id="googleButton" type="button" hidden>Add to Google Calendar</button>
       </div>
     </div>
+
+    <dialog id="shareDialog" aria-labelledby="shareTitle">
+      <h2 id="shareTitle">Open the shared timetable?</h2>
+      <p id="shareText"></p>
+      <form method="dialog" class="dialog-actions">
+        <button class="button secondary" value="keep">Keep mine</button>
+        <button class="button" value="open">Open shared</button>
+      </form>
+    </dialog>
+
+    <dialog id="googleDialog" aria-labelledby="googleTitle">
+      <h2 id="googleTitle">Add to Google Calendar</h2>
+      <p>This creates a separate calendar in your Google account and sends it the names, times, rooms and lecturers of what you selected. The app cannot see your other calendars.</p>
+      <p id="googleReplace" hidden>The calendar this app added earlier for this semester will be replaced, including changes you made in it.</p>
+      <p id="googleStatus" class="note" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button class="button secondary" id="googleCancel" type="button">Cancel</button>
+        <button class="button" id="googleContinue" type="button">Continue with Google</button>
+      </div>
+    </dialog>
 
     <div class="tour-overlay" id="tourOverlay" aria-hidden="true">
       <div class="tour-scrim" data-tour-close></div>
@@ -208,8 +264,11 @@
     </div>
 
     <script src="assets/pdf.min.js?v=3.11.174"></script>
-    <script src="semester.js?v=20261214-3" defer></script>
-    <script src="pdf-layout.js?v=20261214-3" defer></script>
-    <script src="app.js?v=20261214-3" defer></script>
+    <script src="semester.js?v=20261214-4" defer></script>
+    <script src="pdf-layout.js?v=20261214-4" defer></script>
+    <script src="i18n.js?v=20261214-4" defer></script>
+    <script src="storage.js?v=20261214-4" defer></script>
+    <script src="google-calendar.js?v=20261214-4" defer></script>
+    <script src="app.js?v=20261214-4" defer></script>
   </body>
 </html>

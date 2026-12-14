@@ -87,7 +87,7 @@ function getSemester(id) {
     season,
     start,
     end,
-    label: winter ? `Winter Semester ${year}/${String(year + 1).slice(2)}` : `Summer Semester ${year}`,
+    yearLabel: winter ? `${year}/${String(year + 1).slice(2)}` : String(year),
     lectures: official?.lectures || null,
     breaks: official?.breaks || [],
     reRegistration: winter ? `${year + 1}-01-15` : `${year}-06-15`,

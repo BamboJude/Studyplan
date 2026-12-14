@@ -2,7 +2,7 @@
 // that wrap onto a second line stay in the right place.
 const courseTypeSource = "(?:SL|PT|L|E|P|S|V|Ü)(?:&(?:SL|PT|L|E|P|S|V|Ü))*";
 const courseTypeExact = new RegExp(`^${courseTypeSource}$`);
-const personStart = /^(?:Prof\.|Professor|Dr\.|Mr\.|Ms\.|Mrs\.|Herr|Frau|N\.\s?N\.)/;
+const personStart = /^(?:Prof\.|Professor|Dr\.|Mr\.|Ms\.|Mrs\.|Herr|Frau|Hr\.|Fr\.|N\.\s?N\.)/;
 const clockExact = /^\d{1,2}[:.]\d{2}$/;
 
 function toPdfWords(items) {
@@ -90,6 +90,7 @@ function findPdfColumns(courseRows) {
 function parsePdfLayout(pages) {
   const parsed = [];
   let day = "";
+  let programme = "";
   let columns = null;
 
   pages.forEach((items) => {
@@ -97,7 +98,9 @@ function parsePdfLayout(pages) {
     const isCourseRow = (row) => row.length > 2 && clockExact.test(row[0].text) && clockExact.test(row[1].text);
     columns = findPdfColumns(rows.filter(isCourseRow)) || columns;
     if (!columns) return;
-    const group = rows.map((row) => row.map((word) => word.text).join(" ")).join(" ").match(/\b(\d{1,2})\.\s*Semester\b/i);
+    const lines = rows.map((row) => row.map((word) => word.text).join(" "));
+    const group = lines.join(" ").match(/\b(\d{1,2})\.\s*Semester\b/i);
+    programme = lines.map((line) => line.match(/^(.+?)\s+(?:WS|WiSe|SoSe|SS)\s*20\d{2}/)?.[1]).find(Boolean) || programme;
     let current = null;
 
     const addWords = (words) => {
@@ -136,6 +139,7 @@ function parsePdfLayout(pages) {
           day,
           start: parseTime(row[0].text),
           end: parseTime(row[1].text),
+          programme,
           group: group ? `Semester ${group[1]}` : "",
           title: [],
           type: [],
@@ -182,10 +186,138 @@ function pdfRowToCourse(row) {
     roomCode,
     type: row.type.join(""),
     group: row.group,
+    programme: row.programme,
     day: row.day,
     start: row.start,
     end: row.end,
     ...parseSchedule(row.notes.join(" ")),
     selected: false,
   };
+}
+
+const examDateExact = /^\d{1,2}\.\d{1,2}\.\d{4}$/;
+
+// Reads HSRW exam plans: subject, number, date, start, end, exam type, examiner, room.
+function parseExamLayout(pages) {
+  const parsed = [];
+  const skipped = new Set();
+  let programme = "";
+  let columns = null;
+
+  pages.forEach((items) => {
+    const rows = toPdfRows(toPdfWords(items));
+    const textOf = (row) => row.map((word) => word.text).join(" ");
+    const isHeader = (row) => Boolean(row) && /^Fach\b.*\bDozent\b/.test(textOf(row));
+    const dateIndex = (row) => row.findIndex((word, index) => examDateExact.test(word.text)
+      && row.length > index + 2 && clockExact.test(row[index + 1].text) && clockExact.test(row[index + 2].text));
+    columns = findExamColumns(rows, dateIndex) || columns;
+    if (!columns) return;
+    let current = null;
+
+    const addWords = (words) => {
+      const line = { title: [], type: [], person: [], room: [] };
+      words.forEach((word) => {
+        const x = word.x + 4;
+        const column = x >= columns.room ? "room" : x >= columns.person ? "person" : x >= columns.type ? "type" : "title";
+        line[column].push(word.text);
+      });
+      Object.keys(line).forEach((key) => {
+        if (line[key].length) current[key].push(line[key].join(" "));
+      });
+    };
+
+    rows.forEach((row, rowIndex) => {
+      const text = textOf(row);
+      if (isHeader(row) || /\b(?:seite|page)\s+\d+/i.test(text)) {
+        current = null;
+        return;
+      }
+      if (isHeader(rows[rowIndex + 1])) {
+        programme = text;
+        current = null;
+        return;
+      }
+      const index = dateIndex(row);
+      if (index > 0) {
+        const hasCode = index > 1 && Math.abs(row[index - 1].x - columns.code) < 12;
+        current = {
+          programme,
+          code: hasCode ? row[index - 1].text : "",
+          date: extractDates(row[index].text)[0],
+          start: parseTime(row[index + 1].text),
+          end: parseTime(row[index + 2].text),
+          title: [row.slice(0, hasCode ? index - 1 : index).map((word) => word.text).join(" ")],
+          type: [],
+          person: [],
+          room: [],
+        };
+        parsed.push(current);
+        addWords(row.slice(index + 3));
+        return;
+      }
+      const loneDate = row.findIndex((word) => examDateExact.test(word.text));
+      if (loneDate >= 0) {
+        // Take-home exams have no end time, so they cannot become a calendar entry.
+        const title = row.slice(0, Math.max(0, loneDate - 1)).map((word) => word.text).join(" ");
+        if (title) skipped.add(title);
+        current = null;
+        return;
+      }
+      if (current) addWords(row);
+    });
+  });
+
+  const exams = new Map();
+  parsed.forEach((row) => {
+    const room = joinWrapped(row.room);
+    const roomCode = room.match(/\b\d{2}\s\d{2}\s\d{3}\b/)?.[0] || "";
+    const exam = {
+      id: crypto.randomUUID(),
+      title: joinWrapped(row.title),
+      codes: row.code ? [row.code] : [],
+      programmes: row.programme ? [row.programme] : [],
+      date: row.date,
+      start: row.start,
+      end: row.end,
+      type: joinWrapped(row.type),
+      professor: joinWrapped(row.person),
+      room: room.replace(roomCode, "").trim(),
+      roomCode,
+      selected: false,
+    };
+    // The same exam is listed once per programme and regulation.
+    const key = [exam.title, exam.date, exam.start, exam.end, exam.professor, room].join("|").toLowerCase();
+    const known = exams.get(key);
+    if (known) {
+      known.codes = [...new Set([...known.codes, ...exam.codes])];
+      known.programmes = [...new Set([...known.programmes, ...exam.programmes])];
+    } else {
+      exams.set(key, exam);
+    }
+  });
+  return { exams: [...exams.values()], rowCount: parsed.length, skipped: [...skipped] };
+}
+
+function findExamColumns(rows, dateIndex) {
+  const codes = [];
+  const types = [];
+  const people = [];
+  const rooms = [];
+  rows.forEach((row) => {
+    const index = dateIndex(row);
+    if (index < 1) return;
+    codes.push(row[index - 1].x);
+    if (row[index + 3]) types.push(row[index + 3].x);
+    const person = row.findIndex((word, position) => position > index + 2 && personStart.test(word.text));
+    if (person < 0) return;
+    people.push(row[person].x);
+    for (let position = person + 1; position < row.length; position += 1) {
+      if (row[position].x - row[position - 1].right > row[position].height * 0.6) {
+        rooms.push(row[position].x);
+        break;
+      }
+    }
+  });
+  if (!people.length) return null;
+  return { code: mostCommonX(codes), type: mostCommonX(types), person: mostCommonX(people), room: mostCommonX(rooms) ?? Infinity };
 }
